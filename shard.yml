@@ -6,11 +6,7 @@ authors:
 
 targets:
   image_server:
-    main: src/image_server.cr
-
-# dependencies:
-#   foo:
-#     github: foo/bar.cr
+    main: src/server.cr
 
 crystal: '>= 1.22.2'
 
