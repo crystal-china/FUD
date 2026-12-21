@@ -115,11 +115,11 @@
 
 验收：不再因为路径是符号链接而拒绝它，按标准库行为处理；缺失路径和目录仍不会作为图片发送，基本下载与路径限制测试通过。
 
-### 04b. [ ] ENV 启动配置（方案待确认）
+### 04b. [x] ENV 启动配置
 
-结合 Quadlet 部署，当前倾向只用 ENV，不增加 YAML 解析、配置文件挂载和多套覆盖规则。Quadlet 可通过 Environment 或 EnvironmentFile 传入，程序不自行解析 .env。保留 HOST、PORT、STORAGE_DIR，增加 PUBLIC_DIRECTORY 等实际需要的配置；启动时读取一次，修改后重启生效，不做热更新。
+只用 ENV，不增加配置类、YAML 解析、配置文件挂载和多套覆盖规则。Quadlet 可通过 Environment 或 EnvironmentFile 传入，程序不自行解析 .env。保留 HOST（默认 127.0.0.1）、PORT（默认 8080）、STORAGE_DIR（默认 ./data），新增 URL_PREFIX（默认 /files）；由可执行入口启动时读取一次，修改后重启生效，不做热更新。
 
-PUBLIC_DIRECTORY 同时决定公开 URL 前缀和存储根目录中的同名子目录，不单独配置两者。验收：设为 images 时，仅开放 `/images/` 及存储根目录中的 `images/` 文件；无效配置启动时报错。最终配置名和默认值在实施前确认，不在本步决定上传命名规则。
+容器内固定使用 files/ 保存公开文件、tmp/ 保存临时文件，不提供目录名配置，也不做目录名校验。URL_PREFIX 只改变 URL 前缀，标准库的路径转换将它映射到固定的 files/；不增加文件名限制。验收：设为 /images 时，`/images/photo.png` 仍读取 `STORAGE_DIR/files/photo.png`，不创建 images/，不搬迁文件、不保留旧前缀。本步不涉及上传命名、去重或 gzip 生成，后续选项需要时再加。
 
 ### 05. [ ] 图片类型检测
 

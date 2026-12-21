@@ -3,7 +3,7 @@ require "./image_server/version"
 require "./image_server/download_handler"
 
 module ImageServer
-  def self.server(directory : String) : HTTP::Server
+  def self.server(directory : String, *, url_prefix : String = "/files") : HTTP::Server
     unless Dir.exists?(directory)
       raise ArgumentError.new("Image directory does not exist: #{directory}")
     end
@@ -12,6 +12,6 @@ module ImageServer
       Dir.mkdir_p(File.join(directory, name))
     end
 
-    HTTP::Server.new([DownloadHandler.new(directory)])
+    HTTP::Server.new([DownloadHandler.new(File.join(directory, "files"), url_prefix: url_prefix)])
   end
 end

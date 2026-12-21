@@ -16,21 +16,46 @@ bin/image_server
 curl -I http://127.0.0.1:8080/files/sample.png
 ```
 
-Configure `STORAGE_DIR` (default `./data`), `HOST` (default `127.0.0.1`),
-and `PORT` (default `8080`) through environment variables.
-The storage directory must exist; `files/` and `tmp/` are created on startup if
-missing. Files inside `files/`, including subdirectories, are public; `tmp/` is private.
+Configure the service through environment variables, read once at startup:
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `HOST` | `127.0.0.1` | Listen address |
+| `PORT` | `8080` | Listen port |
+| `STORAGE_DIR` | `./data` | Storage root |
+| `URL_PREFIX` | `/files` | Public URL path prefix, such as `/images` |
+
+The storage root must exist; its fixed `files/` and `tmp/` subdirectories are
+created on startup if missing. Files inside `files/`, including subdirectories,
+are public; `tmp/` is private.
 Keep storage writable only by the service and trusted administrators.
+
+For example, `URL_PREFIX=/images bin/image_server` serves
+`./data/files/photo.png` at `/images/photo.png`. The prefix is a URL path, not a
+directory or full URL. Changing it does not move files or preserve the previous
+URL prefix. Restart to apply changes.
+
+For a Quadlet container, add settings under `[Container]`:
+
+```ini
+[Container]
+Environment=STORAGE_DIR=/data
+Environment=URL_PREFIX=/images
+```
+
+Use `EnvironmentFile=` instead if preferred; the application does not parse `.env`
+or YAML files. After editing a Quadlet, reload systemd and restart its service.
+After editing only its environment file, restart the service.
 
 ## API
 
-- `GET /files/<path>` downloads a file; `HEAD` returns its headers without a body.
+- `GET <URL_PREFIX>/<path>` downloads a file; `HEAD` returns its headers without a body.
 - Missing files, directories and unknown routes return `404`.
 - Filenames are handled by the standard library, without custom character or
   length restrictions. Subdirectories, URL-encoded names and hidden files inside
   the public directory can be accessed; directory listing is disabled.
-- Paths resolving outside `/files/` return `404`.
-- Other methods on `/files/` paths return `405` with `Allow: GET, HEAD`.
+- Paths resolving outside the configured public prefix return `404`.
+- Other methods under that prefix return `405` with `Allow: GET, HEAD`.
 - Existing `.gz` copies use the standard library's precompressed-file handling;
   automatic SVG/BMP gzip generation is not implemented yet.
 

@@ -93,6 +93,20 @@ describe ImageServer do
     end
   end
 
+  it "changes the URL prefix without changing storage directories" do
+    with_image_server(url_prefix: "/images") do |url, directory|
+      response = HTTP::Client.get("#{url}/images/sample.png")
+
+      response.status_code.should eq(200)
+      response.body.should eq("\x89PNG\r\n\x1a\n")
+      {"/files/sample.png", "/images-backup/sample.png", "/images/../private.txt"}.each do |path|
+        HTTP::Client.get("#{url}#{path}").status_code.should eq(404)
+      end
+      File.exists?(File.join(directory, "files", "sample.png")).should be_true
+      Dir.exists?(File.join(directory, "images")).should be_false
+    end
+  end
+
   it "rejects a nonexistent storage directory" do
     expect_raises(ArgumentError, "Image directory does not exist") do
       ImageServer.server(File.tempname("image-server-missing"))
@@ -116,10 +130,10 @@ describe ImageServer do
   end
 end
 
-private def with_image_server(&)
+private def with_image_server(*, url_prefix : String = "/files", &)
   directory = File.tempname("image-server-spec")
   Dir.mkdir(directory)
-  server = ImageServer.server(directory)
+  server = ImageServer.server(directory, url_prefix: url_prefix)
   files_directory = File.join(directory, "files")
   image_path = File.join(files_directory, "sample.png")
   File.write(image_path, "\x89PNG\r\n\x1a\n")
@@ -128,6 +142,7 @@ private def with_image_server(&)
 
   address = server.bind_tcp("127.0.0.1", 0)
   spawn { server.listen }
+  Fiber.yield
 
   yield "http://#{address}", directory
 ensure
