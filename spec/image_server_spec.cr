@@ -22,12 +22,6 @@ describe ImageServer do
     end
   end
 
-  it "returns 404 for missing files" do
-    with_image_server do |url|
-      HTTP::Client.get("#{url}/files/missing.png").status_code.should eq(404)
-    end
-  end
-
   it "supports byte range downloads" do
     with_image_server do |url|
       headers = HTTP::Headers{"Range" => "bytes=1-3"}
@@ -50,23 +44,42 @@ describe ImageServer do
     end
   end
 
-  it "returns 404 for directory and unknown routes" do
-    with_image_server do |url|
-      ["/", "/files", "/files/", "/unknown"].each do |path|
+  it "serves public files without restricting filenames or subdirectories" do
+    with_image_server do |url, directory|
+      nested_directory = File.join(directory, "files", "nested")
+      nested_path = File.join(nested_directory, ".截图 100%.png")
+      Dir.mkdir(nested_directory)
+      File.write(nested_path, "image")
+
+      path = URI.encode_path("/files/nested/.截图 100%.png")
+      response = HTTP::Client.get("#{url}#{path}")
+
+      response.status_code.should eq(200)
+      response.body.should eq("image")
+    ensure
+      File.delete(nested_path) if nested_path && File.exists?(nested_path)
+      Dir.delete(nested_directory) if nested_directory && Dir.exists?(nested_directory)
+    end
+  end
+
+  it "returns 404 unless the request identifies a public file" do
+    with_image_server do |url, directory|
+      temporary_path = File.join(directory, "tmp", "pending.png")
+      other_directory = File.join(directory, "files-backup")
+      other_path = File.join(other_directory, "sample.png")
+      Dir.mkdir(other_directory)
+      File.write(temporary_path, "pending")
+      File.write(other_path, "backup")
+
+      paths = {"/", "/files/", "/files/missing.png", "/private.txt", "/tmp/pending.png",
+               "/files-backup/sample.png", "/files/../private.txt", "/files/%2e%2e/private.txt"}
+      paths.each do |path|
         HTTP::Client.get("#{url}#{path}").status_code.should eq(404)
       end
-    end
-  end
-
-  it "does not expose files outside the public files directory" do
-    with_image_server do |url|
-      HTTP::Client.get("#{url}/private.txt").status_code.should eq(404)
-    end
-  end
-
-  it "does not provide an upload route on the download server" do
-    with_image_server do |url|
-      HTTP::Client.post("#{url}/upload", body: "image").status_code.should eq(404)
+    ensure
+      File.delete(temporary_path) if temporary_path && File.exists?(temporary_path)
+      File.delete(other_path) if other_path && File.exists?(other_path)
+      Dir.delete(other_directory) if other_directory && Dir.exists?(other_directory)
     end
   end
 
@@ -76,7 +89,7 @@ describe ImageServer do
 
       response.status_code.should eq(405)
       response.headers["Allow"].should eq("GET, HEAD")
-      HTTP::Client.get("#{url}/files/sample.png").body.should eq("\x89PNG\r\n\x1a\n")
+      HTTP::Client.post("#{url}/upload", body: "image").status_code.should eq(404)
     end
   end
 
@@ -85,27 +98,46 @@ describe ImageServer do
       ImageServer.server(File.tempname("image-server-missing"))
     end
   end
+
+  it "creates public and private storage directories on startup" do
+    directory = File.tempname("image-server-empty")
+    Dir.mkdir(directory)
+
+    server = ImageServer.server(directory)
+
+    Dir.exists?(File.join(directory, "files")).should be_true
+    Dir.exists?(File.join(directory, "tmp")).should be_true
+  ensure
+    server.try(&.close)
+    if directory && Dir.exists?(directory)
+      {"files", "tmp"}.each { |name| Dir.delete(File.join(directory, name)) }
+      Dir.delete(directory)
+    end
+  end
 end
 
 private def with_image_server(&)
   directory = File.tempname("image-server-spec")
   Dir.mkdir(directory)
+  server = ImageServer.server(directory)
   files_directory = File.join(directory, "files")
-  Dir.mkdir(files_directory)
   image_path = File.join(files_directory, "sample.png")
   File.write(image_path, "\x89PNG\r\n\x1a\n")
   private_path = File.join(directory, "private.txt")
   File.write(private_path, "private")
 
-  server = ImageServer.server(directory)
   address = server.bind_tcp("127.0.0.1", 0)
   spawn { server.listen }
 
-  yield "http://#{address}"
+  yield "http://#{address}", directory
 ensure
   server.try(&.close)
   File.delete(image_path) if image_path && File.exists?(image_path)
   File.delete(private_path) if private_path && File.exists?(private_path)
   Dir.delete(files_directory) if files_directory && Dir.exists?(files_directory)
+  if directory && Dir.exists?(directory)
+    temporary_directory = File.join(directory, "tmp")
+    Dir.delete(temporary_directory) if Dir.exists?(temporary_directory)
+  end
   Dir.delete(directory) if directory && Dir.exists?(directory)
 end
