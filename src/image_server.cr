@@ -1,6 +1,7 @@
 require "http/server"
 require "./image_server/version"
 require "./image_server/download_handler"
+require "./image_server/image_type"
 
 module ImageServer
   def self.server(directory : String, *, url_prefix : String = "/files") : HTTP::Server
