@@ -1,7 +1,8 @@
 # image_server
 
 A minimal image upload and download service written in Crystal.
-Currently supports streaming downloads only, using the Crystal standard library.
+The HTTP API currently supports streaming downloads only. A separate storage API
+can save uploads. Both use the Crystal standard library.
 
 ## Usage
 
@@ -64,6 +65,36 @@ listener, accepting one multipart file field named `file`. Success returns
 `201` and JSON such as `{"url":"https://images.example.com/files/generated.png"}`.
 The public download listener does not provide this route. The public base URL
 will be configured explicitly, not inferred from the request Host header.
+
+## Saving Uploads
+
+The storage helper accepts any readable `IO`, including non-seekable streams:
+
+```crystal
+upload = ImageServer::Upload.save(source, directory: "./data", max_size: 1024 * 1024)
+puts upload.path      # Final path inside data/files/.
+puts upload.size      # Actual bytes received.
+puts upload.mime_type # Detected MIME type.
+```
+
+The storage root's `tmp/` and `files/` directories must already exist. The helper
+streams into a private temporary file, checks the actual size and detected type,
+then closes and publishes the complete file under a generated name. The caller
+does not manage temporary files and remains responsible only for the source IO.
+
+JPEG, PNG, GIF, WebP, AVIF, BMP and TIFF are stored unchanged, with an extension
+chosen from the detected type. Empty, unknown and SVG content is rejected.
+Detection checks file signatures, not complete image validity. The caller must
+provide `max_size` in bytes; the example's 1 MiB limit is not a service default.
+Reading stops after at most `max_size + 1` bytes, so excess data is rejected
+without buffering the entire upload or writing an unlimited file.
+
+Publication uses a hard link on the same filesystem, then removes the temporary
+name. This does not copy image data and cannot overwrite an existing name; a
+collision raises an error. Both directories must be on the same filesystem.
+Failures close and remove the temporary file; successful saves return the final
+path without requiring a callback or a separate publish operation. The HTTP
+upload endpoint is still not implemented.
 
 ## Development
 
