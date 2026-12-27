@@ -12,6 +12,7 @@ server = FUD.server(
   public_base_url: ENV["PUBLIC_BASE_URL"]?,
   max_upload_size: max_upload_size,
   max_request_size: ENV.fetch("MAX_REQUEST_SIZE", (max_upload_size + 128 * 1024).to_s).to_i64,
+  max_uploads: ENV.fetch("MAX_UPLOADS", "4").to_i,
 )
 address = server.bind_tcp(host, port)
 

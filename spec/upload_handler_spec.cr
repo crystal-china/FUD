@@ -1,6 +1,21 @@
 require "./spec_helper"
 require "file_utils"
 
+private class PausedUploadBody < IO
+  def initialize(@started : Channel(Nil), @release : Channel(Nil))
+  end
+
+  def read(slice : Bytes) : Int32
+    @started.send(nil)
+    @release.receive
+    0
+  end
+
+  def write(slice : Bytes) : NoReturn
+    raise IO::Error.new("Read-only body")
+  end
+end
+
 private def with_upload_handler(*, max_size = 1024_i64, &)
   directory = File.tempname("fud-http-upload")
   Dir.mkdir(directory)
@@ -23,6 +38,38 @@ private def upload_headers
 end
 
 describe FUD::UploadHandler do
+  it "rejects excess concurrent uploads and releases the slot after failure" do
+    with_upload_handler do |url, directory|
+      handler = FUD::UploadHandler.new(
+        directory,
+        public_base_url: "https://files.example",
+        url_prefix: "/files",
+        max_size: 1024_i64,
+        max_request_size: 2048_i64,
+        max_uploads: 1,
+      )
+      started = Channel(Nil).new
+      release = Channel(Nil).new
+      done = Channel(Nil).new
+      request = HTTP::Request.new("POST", "/upload", upload_headers, PausedUploadBody.new(started, release))
+      spawn do
+        handler.call(HTTP::Server::Context.new(request, HTTP::Server::Response.new(IO::Memory.new)))
+      ensure
+        done.send(nil)
+      end
+      started.receive
+      response = HTTP::Server::Response.new(IO::Memory.new)
+      handler.call(HTTP::Server::Context.new(HTTP::Request.new("POST", "/upload"), response))
+      response.status_code.should eq(503)
+      HTTP::Client.get("#{url}/files/missing").status_code.should eq(404)
+      release.send(nil)
+      done.receive
+      response = HTTP::Server::Response.new(IO::Memory.new)
+      handler.call(HTTP::Server::Context.new(HTTP::Request.new("POST", "/upload"), response))
+      response.status_code.should eq(400)
+    end
+  end
+
   it "publishes an uploaded file and returns its configured URL rather than Host" do
     with_upload_handler do |url|
       content = "\x89PNG\r\n\x1a\n\x00\x00\x00\x0d"

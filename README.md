@@ -28,6 +28,7 @@ Configure the service through environment variables, read once at startup:
 | `PUBLIC_BASE_URL` | unset | Enable uploads and set the public origin, e.g. `https://files.example.com` |
 | `MAX_UPLOAD_SIZE` | `5242880` | Maximum actual file size in bytes |
 | `MAX_REQUEST_SIZE` | file limit + 128 KiB | Maximum entire multipart body, including headers and fields |
+| `MAX_UPLOADS` | `4` | Concurrent uploads; excess requests receive `503` without queuing |
 
 The storage root must exist; its fixed `files/` and `tmp/` subdirectories are
 created on startup if missing. Files inside `files/`, including subdirectories,

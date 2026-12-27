@@ -12,6 +12,7 @@ module FUD
       @url_prefix : String,
       @max_size : Int64,
       @max_request_size : Int64,
+      max_uploads : Int32,
     )
       uri = URI.parse(@public_base_url)
       unless {"http", "https"}.includes?(uri.scheme) && uri.host && !uri.user && !uri.query && !uri.fragment
@@ -20,6 +21,9 @@ module FUD
       raise ArgumentError.new("Maximum upload size must be positive") unless @max_size > 0
       raise ArgumentError.new("Request limit must exceed file limit") unless @max_request_size > @max_size
       @public_base_url = @public_base_url.rstrip('/')
+      raise ArgumentError.new("MAX_UPLOADS must be positive") unless max_uploads > 0
+      @slots = Channel(Nil).new(max_uploads)
+      max_uploads.times { @slots.send(nil) }
     end
 
     def call(context : HTTP::Server::Context) : Nil
@@ -30,6 +34,20 @@ module FUD
         return error(context, 405, "Method not allowed")
       end
 
+      select
+      when @slots.receive
+        begin
+          receive_upload(context)
+        ensure
+          @slots.send(nil)
+        end
+      else
+        context.response.headers["Retry-After"] = "1"
+        error(context, 503, "Too many concurrent uploads")
+      end
+    end
+
+    private def receive_upload(context) : Nil
       upload = nil.as(Upload?)
       accepted = false
       if (length = context.request.content_length) && length > @max_request_size
