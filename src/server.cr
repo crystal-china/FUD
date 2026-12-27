@@ -16,6 +16,7 @@ server = FUD.server(
   upload_timeout: ENV.fetch("UPLOAD_TIMEOUT", "60").to_i.seconds,
   read_timeout: ENV.fetch("READ_TIMEOUT", "30").to_i.seconds,
   write_timeout: ENV.fetch("WRITE_TIMEOUT", "30").to_i.seconds,
+  cache_control: ENV.fetch("CACHE_CONTROL", "public, max-age=0, must-revalidate"),
 )
 address = server.bind_tcp(host, port)
 

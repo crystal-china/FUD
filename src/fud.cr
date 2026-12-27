@@ -19,6 +19,7 @@ module FUD
     upload_timeout : Time::Span = 60.seconds,
     read_timeout : Time::Span = 30.seconds,
     write_timeout : Time::Span = 30.seconds,
+    cache_control : String = "public, max-age=0, must-revalidate",
   ) : Server
     unless Dir.exists?(directory)
       raise ArgumentError.new("Storage directory does not exist: #{directory}")
@@ -40,7 +41,7 @@ module FUD
         upload_timeout: upload_timeout,
       )
     end
-    handlers << DownloadHandler.new(File.join(directory, "files"), url_prefix: url_prefix)
+    handlers << DownloadHandler.new(File.join(directory, "files"), url_prefix: url_prefix, cache_control: cache_control)
     Server.new(handlers, read_timeout: read_timeout, write_timeout: write_timeout)
   end
 end

@@ -50,8 +50,8 @@ File Upload Download：功能单一、可独立运行和作为 shard 引用的�
 | 07 | 完成 | 单文件、额外字段、损坏 multipart；后续解析失败也清除本次发布文件。 |
 | 08 | 完成 | 有界上传并发，满额立即拒绝；异常/断开释放名额，下载不占上传名额。 |
 | 09 | 完成 | Socket 读写空闲超时和上传总读取期限；总期限最多延迟一次 socket 读超时，不宣称硬实时中断。 |
-| 10 | 待做 | 正确下载 MIME、nosniff 等必要响应头，暂不扩大附件白名单。 |
-| 11 | 待做 | 可配置 Cache-Control、Last-Modified/ETag/304；仅不可变 URL 使用 immutable，不在下载时计算全文件摘要。 |
+| 10 | 完成 | 标准库 MIME、nosniff 和 sandbox 响应头，暂不扩大附件白名单。 |
+| 11 | 完成 | 可配置 Cache-Control、标准库 Last-Modified/ETag/304；默认要求重验证，immutable 仅在仅存不可变文件时配置。 |
 | 12 | 待做 | HEAD、If-Range、异常/多 Range、错误长度和下载断开边界，缺口才修复。 |
 | 13 | 待做 | SIGTERM 优雅退出，有期限地等待请求，未完成上传不公开。 |
 | 14 | 待做 | 核对共享状态和原子发布的并行安全；不持全局锁进行网络/磁盘 IO。 |

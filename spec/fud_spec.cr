@@ -9,6 +9,8 @@ describe FUD do
       response.body.should eq("\x89PNG\r\n\x1a\n")
       response.headers["Content-Type"].should eq("image/png")
       response.headers["Content-Length"].should eq("8")
+      response.headers["X-Content-Type-Options"].should eq("nosniff")
+      response.headers["Cache-Control"].should eq("public, max-age=0, must-revalidate")
     end
   end
 
@@ -18,6 +20,7 @@ describe FUD do
 
       response.status_code.should eq(200)
       response.body.should be_empty
+      response.headers["Cache-Control"].should eq("public, max-age=0, must-revalidate")
       response.headers["Content-Length"].should eq("8")
     end
   end
