@@ -1,2 +1,2 @@
 require "spec"
-require "../src/image_server"
+require "../src/fud"

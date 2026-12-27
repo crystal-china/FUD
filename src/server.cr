@@ -1,4 +1,4 @@
-require "./image_server"
+require "./fud"
 
 directory = ENV.fetch("STORAGE_DIR", "./data")
 url_prefix = ENV.fetch("URL_PREFIX", "/files").rstrip('/')

@@ -29,7 +29,7 @@
 以下为最新约定；后面的 Patchy 过渡计划保留作参考，不据此恢复 Website 的 public bind mount 或自动重写已有 task alias。
 
 - [x] 项目名称确定为 `FUD`（File Upload Download），仓库为 `crystal-china/FUD`，模块名为 `FUD`，shard 和可执行文件名为 `fud`。保持极简上传、按 URL 下载的边界，不发展为 dufs 式文件管理器。
-- [ ] 单独重命名仍使用 `image_server` 的源文件、目录及 spec 文件，并更新 require 路径；与本次名称内容修改分开 review。
+- [x] 单独重命名仍使用 `image_server` 的源文件、目录及 spec 文件，并更新 require 路径；与本次名称内容修改分开 review。
 - [ ] 支持明确允许的非图片附件。先确认常见格式及允许列表，再扩展现有类型检测；可以用 `others` 分类，但不能把检测失败的任意内容都当作可接受附件。流式接收、大小限制、目录布局和原子发布复用；图片预览／缩放等能力只用于图片，其它附件原样保存和下载。
 - [ ] 替换 Patchy 时取消其相关 bind mount。当前运行中的四处为 Patchy 的 config、data、locales，以及内层 Nginx 读取 Patchy files 的目录；暂时不改 Patchy，替换时使用本服务的独立命名卷，不搬入 Patchy 的 SQLite、语言包或配置目录。
 - [ ] 手动处理 Website 的旧 task alias。当前 Pi 的 `crystal_china_task` 仍将宿主机 public bind mount 到 `/app/public`，应改为 `crystal_china_public:/app/public:rw`，与 Web 和 Nginx 共用；新安装脚本已经使用命名卷，不增加自动覆盖旧 alias 的逻辑。
