@@ -1,9 +1,11 @@
 require "http/formdata"
 require "json"
+require "log"
 
 module FUD
   class UploadHandler
     include HTTP::Handler
+    Log = ::Log.for("fud.upload")
 
     def initialize(
       @directory : String,
@@ -66,6 +68,7 @@ module FUD
       saved = upload || raise ArgumentError.new("Missing file field")
       relative = Path[saved.path].relative_to(Path[@directory] / "files").to_s
       accepted = true
+      Log.info { "saved #{relative} bytes=#{saved.size} type=#{saved.mime_type}" }
 
       context.response.status_code = 201
       context.response.content_type = "application/json"
@@ -78,11 +81,17 @@ module FUD
       error(context, 408, "Upload timed out")
     rescue ex : ArgumentError | IO::EOFError | HTTP::FormData::Error | MIME::Multipart::Error
       error(context, 400, "Invalid multipart upload")
+    rescue ex : File::Error
+      Log.error(exception: ex) { "Upload storage failure" }
+      error(context, 500, "Upload storage failed")
+    rescue ex : IO::Error
+      Log.debug { "Upload connection interrupted" }
     ensure
       File.delete?(upload.path) if upload && !accepted
     end
 
     private def error(context, status, message) : Nil
+      Log.debug { "upload status=#{status} #{message}" }
       context.response.status_code = status
       context.response.content_type = "application/json"
       context.response.headers["Connection"] = "close"
