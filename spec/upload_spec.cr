@@ -1,4 +1,5 @@
 require "./spec_helper"
+require "file_utils"
 
 private class UploadSource < IO
   getter read_count = 0
@@ -34,7 +35,8 @@ describe FUD::Upload do
 
       upload = FUD::Upload.save(source, directory: directory, max_size: 256 * 1024)
 
-      File.dirname(upload.path).should eq(File.join(directory, "files"))
+      name = File.basename(upload.path)
+      File.dirname(upload.path).should eq(File.join(directory, "files", name[0].to_s, name[1].to_s, name[2].to_s))
       File.extname(upload.path).should eq(".png")
       upload.size.should eq(content.bytesize)
       upload.mime_type.should eq("image/png")
@@ -106,7 +108,9 @@ describe FUD::Upload do
       reader, writer = IO.pipe
       spawn do
         name = "#{Dir.children(File.join(directory, "tmp")).first}.png"
-        File.write(File.join(directory, "files", name), "existing")
+        parent = File.join(directory, "files", name[0].to_s, name[1].to_s, name[2].to_s)
+        Dir.mkdir_p(parent)
+        File.write(File.join(parent, name), "existing")
         writer << PNG_HEADER
       ensure
         writer.close
@@ -116,9 +120,9 @@ describe FUD::Upload do
         FUD::Upload.save(reader, directory: directory, max_size: 1024)
       end
 
-      files = Dir.children(File.join(directory, "files"))
+      files = Dir.glob(File.join(directory, "files", "**", "*.png"))
       files.size.should eq(1)
-      File.read(File.join(directory, "files", files.first)).should eq("existing")
+      File.read(files.first).should eq("existing")
       Dir.children(File.join(directory, "tmp")).should be_empty
     ensure
       reader.try(&.close)
@@ -135,7 +139,8 @@ describe FUD::Upload do
       source.pos.should eq(0)
 
       Dir.delete(File.join(directory, "files"))
-      expect_raises(File::NotFoundError) do
+      File.write(File.join(directory, "files"), "not a directory")
+      expect_raises(File::Error) do
         FUD::Upload.save(source, directory: directory, max_size: 1024)
       end
       source.closed?.should be_false
@@ -151,13 +156,6 @@ private def with_upload_directory(&)
   yield directory
 ensure
   if directory && Dir.exists?(directory)
-    {"tmp", "files"}.each do |name|
-      path = File.join(directory, name)
-      next unless Dir.exists?(path)
-
-      Dir.children(path).each { |child| File.delete(File.join(path, child)) }
-      Dir.delete(path)
-    end
-    Dir.delete(directory)
+    FileUtils.rm_r(directory)
   end
 end

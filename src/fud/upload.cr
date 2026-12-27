@@ -1,3 +1,5 @@
+require "random/secure"
+
 module FUD
   class Upload
     getter path : String
@@ -27,22 +29,25 @@ module FUD
     def self.save(source : IO, *, directory : String, max_size : Int) : self
       raise ArgumentError.new("Maximum upload size must be positive") if max_size <= 0
 
-      file = File.tempfile(prefix: "upload", suffix: nil, dir: File.join(directory, "tmp"))
-      
+      file = File.tempfile(prefix: Random::Secure.hex(16), suffix: nil, dir: File.join(directory, "tmp"))
+
       begin
         size = IO.copy(source, file, max_size.to_i64 + 1)
-        
+
         raise TooLargeError.new("Image exceeds #{max_size} bytes") if size > max_size
 
         file.rewind
-        
+
         mime_type = ImageType.detect(file)
-        
+
         extension = EXTENSIONS[mime_type]? if mime_type
-        
+
         raise UnsupportedTypeError.new("Unsupported image type") unless mime_type && extension
 
-        path = File.join(directory, "files", "#{File.basename(file.path)}.#{extension}")
+        name = "#{File.basename(file.path)}.#{extension}"
+        parent = File.join(directory, "files", name[0].to_s, name[1].to_s, name[2].to_s)
+        Dir.mkdir_p(parent)
+        path = File.join(parent, name)
       ensure
         file.close
       end
