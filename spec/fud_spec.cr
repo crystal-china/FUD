@@ -1,6 +1,27 @@
 require "./spec_helper"
 
 describe FUD do
+  it "bounds shutdown waiting and closes a stalled connection" do
+    directory = File.tempname("fud-shutdown")
+    Dir.mkdir(directory)
+    server = FUD.server(directory)
+    address = server.bind_tcp("127.0.0.1", 0)
+    spawn { server.listen }
+    socket = TCPSocket.new(address.address, address.port)
+    deadline = Time.instant + 1.second
+    while server.active_connections == 0 && Time.instant < deadline
+      Fiber.yield
+    end
+    server.active_connections.should eq(1)
+    server.close
+    server.wait_for_shutdown(10.milliseconds).should be_false
+    server.active_connections.should eq(0)
+  ensure
+    socket.try(&.close)
+    server.close if server && !server.closed?
+    FileUtils.rm_r(directory) if directory && Dir.exists?(directory)
+  end
+
   it "serves existing files with their content type and length" do
     with_fud do |url|
       response = HTTP::Client.get("#{url}/files/sample.png")

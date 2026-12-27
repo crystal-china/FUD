@@ -20,8 +20,12 @@ server = FUD.server(
 )
 address = server.bind_tcp(host, port)
 
-Signal::INT.trap { server.close }
-Signal::TERM.trap { server.close }
+shutdown_timeout = ENV.fetch("SHUTDOWN_TIMEOUT", "10").to_i.seconds
+raise ArgumentError.new("SHUTDOWN_TIMEOUT must be positive") unless shutdown_timeout > Time::Span.zero
+
+Signal::INT.trap { server.close unless server.closed? }
+Signal::TERM.trap { server.close unless server.closed? }
 
 puts "Serving #{File.expand_path(File.join(directory, "files"))} at http://#{address}#{URI.encode_path(url_prefix)}/"
 server.listen
+server.wait_for_shutdown(shutdown_timeout)
