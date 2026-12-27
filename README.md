@@ -29,6 +29,9 @@ Configure the service through environment variables, read once at startup:
 | `MAX_UPLOAD_SIZE` | `5242880` | Maximum actual file size in bytes |
 | `MAX_REQUEST_SIZE` | file limit + 128 KiB | Maximum entire multipart body, including headers and fields |
 | `MAX_UPLOADS` | `4` | Concurrent uploads; excess requests receive `503` without queuing |
+| `READ_TIMEOUT` | `30` | Socket read inactivity timeout, seconds |
+| `WRITE_TIMEOUT` | `30` | Socket write inactivity timeout, seconds |
+| `UPLOAD_TIMEOUT` | `60` | Total upload read deadline, seconds |
 
 The storage root must exist; its fixed `files/` and `tmp/` subdirectories are
 created on startup if missing. Files inside `files/`, including subdirectories,
@@ -79,6 +82,8 @@ Uploads are unauthenticated. Keep the listener private when using an authenticat
 reverse proxy; publicly forward only downloads and the authorized upload route.
 Upload and download share a listener; no extra container port is required.
 The public base URL is never inferred from the request Host header.
+The upload deadline is checked between reads; a pending read is also bounded by
+`READ_TIMEOUT`. A deadline may therefore overrun by at most one socket read timeout.
 
 ## Saving Uploads
 

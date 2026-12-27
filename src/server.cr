@@ -13,6 +13,9 @@ server = FUD.server(
   max_upload_size: max_upload_size,
   max_request_size: ENV.fetch("MAX_REQUEST_SIZE", (max_upload_size + 128 * 1024).to_s).to_i64,
   max_uploads: ENV.fetch("MAX_UPLOADS", "4").to_i,
+  upload_timeout: ENV.fetch("UPLOAD_TIMEOUT", "60").to_i.seconds,
+  read_timeout: ENV.fetch("READ_TIMEOUT", "30").to_i.seconds,
+  write_timeout: ENV.fetch("WRITE_TIMEOUT", "30").to_i.seconds,
 )
 address = server.bind_tcp(host, port)
 

@@ -13,6 +13,7 @@ module FUD
       @max_size : Int64,
       @max_request_size : Int64,
       max_uploads : Int32,
+      @upload_timeout : Time::Span = 60.seconds,
     )
       uri = URI.parse(@public_base_url)
       unless {"http", "https"}.includes?(uri.scheme) && uri.host && !uri.user && !uri.query && !uri.fragment
@@ -22,6 +23,7 @@ module FUD
       raise ArgumentError.new("Request limit must exceed file limit") unless @max_request_size > @max_size
       @public_base_url = @public_base_url.rstrip('/')
       raise ArgumentError.new("MAX_UPLOADS must be positive") unless max_uploads > 0
+      raise ArgumentError.new("Upload timeout must be positive") unless @upload_timeout > Time::Span.zero
       @slots = Channel(Nil).new(max_uploads)
       max_uploads.times { @slots.send(nil) }
     end
@@ -54,7 +56,7 @@ module FUD
         return error(context, 413, "Upload request is too large")
       end
       body = context.request.body || raise ArgumentError.new("Missing request body")
-      limited_body = LimitedBody.new(body, @max_request_size)
+      limited_body = LimitedBody.new(body, @max_request_size, timeout: @upload_timeout)
       context.request.body = limited_body
       HTTP::FormData.parse(context.request) do |part|
         raise ArgumentError.new("Expected one file field") unless part.name == "file" && part.filename.try { |name| !name.empty? } && upload.nil?
@@ -72,6 +74,8 @@ module FUD
       error(context, 413, ex.message.to_s)
     rescue ex : Upload::UnsupportedTypeError
       error(context, 415, ex.message.to_s)
+    rescue ex : IO::TimeoutError
+      error(context, 408, "Upload timed out")
     rescue ex : ArgumentError | IO::EOFError | HTTP::FormData::Error | MIME::Multipart::Error
       error(context, 400, "Invalid multipart upload")
     ensure

@@ -5,6 +5,7 @@ require "./fud/image_type"
 require "./fud/upload"
 require "./fud/limited_body"
 require "./fud/upload_handler"
+require "./fud/server"
 
 module FUD
   def self.server(
@@ -15,7 +16,10 @@ module FUD
     max_upload_size : Int64 = 5_i64 * 1024 * 1024,
     max_request_size : Int64 = max_upload_size + 128 * 1024,
     max_uploads : Int32 = 4,
-  ) : HTTP::Server
+    upload_timeout : Time::Span = 60.seconds,
+    read_timeout : Time::Span = 30.seconds,
+    write_timeout : Time::Span = 30.seconds,
+  ) : Server
     unless Dir.exists?(directory)
       raise ArgumentError.new("Storage directory does not exist: #{directory}")
     end
@@ -33,9 +37,10 @@ module FUD
         max_size: max_upload_size,
         max_request_size: max_request_size,
         max_uploads: max_uploads,
+        upload_timeout: upload_timeout,
       )
     end
     handlers << DownloadHandler.new(File.join(directory, "files"), url_prefix: url_prefix)
-    HTTP::Server.new(handlers)
+    Server.new(handlers, read_timeout: read_timeout, write_timeout: write_timeout)
   end
 end

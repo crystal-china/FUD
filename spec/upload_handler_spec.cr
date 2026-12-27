@@ -118,6 +118,13 @@ describe FUD::UploadHandler do
     source.pos.should eq(11)
   end
 
+  it "stops reading after the total upload deadline" do
+    source = IO::Memory.new("body")
+    limited = FUD::LimitedBody.new(source, 100_i64, timeout: Time::Span.zero)
+    expect_raises(IO::TimeoutError) { limited.gets_to_end }
+    source.pos.should eq(0)
+  end
+
   it "rejects oversized chunked requests and excessive multipart headers" do
     with_upload_handler do |url, directory|
       body = "x" * (140 * 1024)
