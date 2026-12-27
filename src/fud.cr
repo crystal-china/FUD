@@ -11,6 +11,7 @@ module FUD
   DEFAULT_URL_PREFIX       = "/files"
   DEFAULT_MAX_UPLOAD_SIZE  = 5_i64 * 1024 * 1024
   DEFAULT_REQUEST_OVERHEAD = 128_i64 * 1024
+  DEFAULT_MAX_UPLOADS      = 16
 
   def self.server(
     directory : String,
@@ -19,6 +20,7 @@ module FUD
     public_base_url : String? = nil,
     max_upload_size : Int64 = DEFAULT_MAX_UPLOAD_SIZE,
     max_request_size : Int64? = nil,
+    max_uploads : Int32 = DEFAULT_MAX_UPLOADS,
   ) : HTTP::Server
     unless Dir.exists?(directory)
       raise ArgumentError.new("Storage directory does not exist: #{directory}")
@@ -29,6 +31,7 @@ module FUD
     max_request_size ||= max_upload_size + DEFAULT_REQUEST_OVERHEAD
 
     raise ArgumentError.new("Request limit must exceed file limit") unless max_request_size > max_upload_size
+    raise ArgumentError.new("MAX_UPLOADS must be positive") unless max_uploads > 0
 
     prefix = url_prefix.strip.strip('/')
     url_prefix = prefix.empty? ? DEFAULT_URL_PREFIX : "/#{prefix}"
@@ -45,6 +48,7 @@ module FUD
       url_prefix: url_prefix,
       max_size: max_upload_size,
       max_request_size: max_request_size,
+      max_uploads: max_uploads,
     )
 
     handlers << DownloadHandler.new(

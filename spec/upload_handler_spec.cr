@@ -1,5 +1,25 @@
 require "./spec_helper"
 require "file_utils"
+require "wait_group"
+
+private class PausedUploadBody < IO
+  @finished = false
+
+  def initialize(@started : Channel(Nil), @release : Channel(Nil))
+  end
+
+  def read(slice : Bytes) : Int32
+    return 0 if slice.empty? || @finished
+    @finished = true
+    @started.send(nil)
+    @release.receive
+    0
+  end
+
+  def write(slice : Bytes) : NoReturn
+    raise IO::Error.new("Read-only body")
+  end
+end
 
 private class FailingUploadNextHandler
   include HTTP::Handler
@@ -31,6 +51,39 @@ private def upload_headers
 end
 
 describe FUD::UploadHandler do
+  it "rejects excess concurrent uploads and releases the slot after failure" do
+    with_upload_handler do |_, directory|
+      handler = FUD::UploadHandler.new(
+        directory,
+        url_prefix: "/files",
+        max_size: 1024_i64,
+        max_request_size: 2048_i64,
+        max_uploads: 1,
+      )
+      handler.next = FUD::DownloadHandler.new(File.join(directory, "files"), url_prefix: "/files")
+      started = Channel(Nil).new
+      release = Channel(Nil).new
+      request = HTTP::Request.new("POST", "/upload", upload_headers, PausedUploadBody.new(started, release))
+      WaitGroup.wait do |wg|
+        wg.spawn do
+          handler.call(HTTP::Server::Context.new(request, HTTP::Server::Response.new(IO::Memory.new)))
+        end
+        started.receive
+        response = HTTP::Server::Response.new(IO::Memory.new)
+        handler.call(HTTP::Server::Context.new(HTTP::Request.new("POST", "/upload"), response))
+        response.status_code.should eq(503)
+        response.headers["Retry-After"].should eq("1")
+        response = HTTP::Server::Response.new(IO::Memory.new)
+        handler.call(HTTP::Server::Context.new(HTTP::Request.new("GET", "/files/missing"), response))
+        response.status_code.should eq(404)
+        release.send(nil)
+      end
+      response = HTTP::Server::Response.new(IO::Memory.new)
+      handler.call(HTTP::Server::Context.new(HTTP::Request.new("POST", "/upload"), response))
+      response.status_code.should eq(400)
+    end
+  end
+
   it "rejects invalid file and request limits" do
     {0_i64, -1_i64}.each do |size|
       expect_raises(ArgumentError, "Maximum upload size must be positive") do
@@ -39,6 +92,9 @@ describe FUD::UploadHandler do
     end
     expect_raises(ArgumentError, "Request limit must exceed file limit") do
       FUD.server(".", max_request_size: FUD::DEFAULT_MAX_UPLOAD_SIZE)
+    end
+    expect_raises(ArgumentError, "MAX_UPLOADS must be positive") do
+      FUD.server(".", max_uploads: 0)
     end
   end
 

@@ -12,7 +12,10 @@ module FUD
       @max_size : Int64,
       @max_request_size : Int64,
       @public_base_url : String? = nil,
+      max_uploads : Int32 = DEFAULT_MAX_UPLOADS,
     )
+      @slots = Channel(Nil).new(max_uploads)
+      max_uploads.times { @slots.send(nil) }
     end
 
     def call(context : HTTP::Server::Context) : Nil
@@ -23,6 +26,20 @@ module FUD
         return error(context, 405, "Method not allowed")
       end
 
+      select
+      when @slots.receive
+        begin
+          receive_upload(context)
+        ensure
+          @slots.send(nil)
+        end
+      else
+        context.response.headers["Retry-After"] = "1"
+        error(context, 503, "Too many concurrent uploads")
+      end
+    end
+
+    private def receive_upload(context) : Nil
       upload = nil.as(SavedFile?)
       accepted = false
 

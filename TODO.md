@@ -48,7 +48,7 @@ File Upload Download：功能单一、可独立运行和作为 shard 引用的�
 | 05 | 完成 | POST /upload，仅接受一个 file 文件字段；成功返回 201 和 url、size、mime_type，多个文件由客户端分别请求、分别处理结果。 |
 | 06 | 完成 | 文件与请求字节上限：Content-Length 超限预拒绝，其余按实际读取量限制；LimitedBody 转发受限 peek/skip，保留缓冲快路径并统一计数。 |
 | 07 | 完成 | 覆盖额外字段拒绝、损坏 multipart 和失败清理；Block 异常时中止 LimitedBody，阻止标准库 ensure 继续读取并保留原异常。 |
-| 08 | 待做 | 有界上传并发，满额立即拒绝；异常/断开释放名额，下载不占上传名额。 |
+| 08 | 完成 | 有界上传并发，满额立即拒绝；异常/断开释放名额，下载不占上传名额。 |
 | 09 | 待做 | 上传慢连接、超时、中断处理，优先使用标准库，不重写 HTTP。 |
 | 10 | 待做 | 正确下载 MIME、nosniff 等必要响应头，暂不扩大附件白名单。 |
 | 11 | 待做 | 可配置 Cache-Control、Last-Modified/ETag/304；仅不可变 URL 使用 immutable，不在下载时计算全文件摘要。 |

@@ -28,6 +28,7 @@ Configure the service through environment variables, read once at startup:
 | `PUBLIC_BASE_URL` | unset | Optional prefix for returned download URLs, e.g. `https://files.example.com` |
 | `MAX_UPLOAD_SIZE` | `5242880` | Maximum actual file size in bytes |
 | `MAX_REQUEST_SIZE` | file limit + 128 KiB | Maximum entire multipart body, including headers and fields |
+| `MAX_UPLOADS` | `4` | Concurrent uploads; excess requests receive `503` without queuing |
 
 The file limit must be positive, and the request limit must exceed the file limit.
 
@@ -82,7 +83,8 @@ by actual bytes consumed.
 
 Success returns `201` with `url`, `size` and `mime_type`. Errors return JSON with
 `error`: `400` for invalid input, `413` for excess bytes, `415` for unsupported types,
-and `405` for unsupported methods. Failed requests clean up their saved file and
+`405` for unsupported methods, and `503` when all upload slots are occupied
+(with `Retry-After: 1`). Failed requests clean up their saved file and
 abort body reads without draining the remainder. Error responses close the
 connection; successful uploads retain normal keep-alive behavior.
 
