@@ -20,7 +20,32 @@ module FUD
 
     private def serve_file_with_cache(context, file_info, file_path)
       context.response.headers["Cache-Control"] = @cache_control
+      if context.request.method == "HEAD"
+        context.request.headers.delete("Range")
+      elsif context.request.headers.has_key?("Range")
+        if validator = context.request.headers["If-Range"]?
+          # The standard library emits a weak ETag, which cannot validate If-Range.
+          date = HTTP.parse_time(validator)
+          unless date && file_info.modification_time.to_unix <= date.to_unix
+            context.request.headers.delete("Range")
+          end
+        end
+        if (range = context.request.headers["Range"]?) && range.count(',') >= 8
+          context.response.headers["Content-Range"] = "bytes */#{file_info.size}"
+          context.response.status_code = 416
+          return
+        end
+      end
       super
+    end
+
+    private def serve_file_full(context, file, file_info)
+      if context.request.method == "HEAD"
+        context.response.status_code = 200
+        context.response.content_length = file_info.size
+      else
+        super
+      end
     end
   end
 end

@@ -47,6 +47,26 @@ describe FUD do
     end
   end
 
+  it "honors If-Range dates, ignores weak validators and bounds multiple ranges" do
+    with_fud do |url|
+      path = "#{url}/files/sample.png"
+      first = HTTP::Client.head(path)
+      fresh = HTTP::Headers{"Range" => "bytes=1-3", "If-Range" => first.headers["Last-Modified"]}
+      HTTP::Client.get(path, headers: fresh).status_code.should eq(206)
+      stale = HTTP::Headers{"Range" => "bytes=1-3", "If-Range" => "Thu, 01 Jan 1970 00:00:00 GMT"}
+      HTTP::Client.get(path, headers: stale).status_code.should eq(200)
+      weak = HTTP::Headers{"Range" => "bytes=1-3", "If-Range" => first.headers["ETag"]}
+      HTTP::Client.get(path, headers: weak).status_code.should eq(200)
+      many = HTTP::Headers{"Range" => "bytes=" + (["0-0"] * 9).join(',')}
+      HTTP::Client.get(path, headers: many).status_code.should eq(416)
+      head = HTTP::Client.head(path, headers: HTTP::Headers{"Range" => "bytes=1-3"})
+      head.status_code.should eq(200)
+      head.headers["Content-Length"].should eq("8")
+      head.body.should be_empty
+      HTTP::Client.get(path, headers: HTTP::Headers{"Range" => "bytes=99-"}).status_code.should eq(416)
+    end
+  end
+
   it "serves public files without restricting filenames or subdirectories" do
     with_fud do |url, directory|
       nested_directory = File.join(directory, "files", "nested")
