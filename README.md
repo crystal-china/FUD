@@ -130,6 +130,29 @@ are distributed over three prefix directories, created only when needed.
 
 ## Development
 
+### Container
+
+```sh
+podman build -t localhost/fud:latest -f Containerfile .
+podman run --rm --name fud -p 127.0.0.1:8080:8080 \
+  -e HOST=0.0.0.0 -e PUBLIC_BASE_URL=http://127.0.0.1:8080 \
+  -v fud_data:/app/data localhost/fud:latest
+```
+
+The image is a static binary running as UID/GID 65532. A fresh named volume copies
+the image's writable data directory on first use. Reuse the same volume on upgrade;
+pre-existing volumes must be writable by that UID (rootless UID mappings apply).
+In a shared Pod, keep HOST=127.0.0.1 and publish only the gateway port, not FUD's port.
+The image intentionally has no shell, curl, TLS listener or operating-system tools.
+Terminate HTTPS at your proxy. Override `CRYSTAL_IMAGE` at build time to pin a builder.
+
+`bash scripts/build_images.sh` builds AMD64 and ARM64 images and a local manifest;
+it does not push. Building a foreign architecture needs an already configured
+binfmt/QEMU environment. Pass `amd64` or `arm64` to build only one architecture.
+`IMAGE` and `VERSION` select the repository and tag. The script prints the explicit
+manifest push command after all requested builds succeed. Authenticate to GHCR
+with a persistent Podman authfile before publishing.
+
 ```sh
 crystal spec
 ```
