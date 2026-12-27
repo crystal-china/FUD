@@ -5,7 +5,12 @@ url_prefix = ENV.fetch("URL_PREFIX", "/files").rstrip('/')
 host = ENV.fetch("HOST", "127.0.0.1")
 port = ENV.fetch("PORT", "8080").to_i
 
-server = FUD.server(directory, url_prefix: url_prefix)
+server = FUD.server(
+  directory,
+  url_prefix: url_prefix,
+  public_base_url: ENV["PUBLIC_BASE_URL"]?,
+  max_upload_size: ENV.fetch("MAX_UPLOAD_SIZE", "5242880").to_i64,
+)
 address = server.bind_tcp(host, port)
 
 Signal::INT.trap { server.close }

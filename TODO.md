@@ -44,8 +44,8 @@ File Upload Download：功能单一、可独立运行和作为 shard 引用的�
 | 01 | 完成 | 整理 TODO 和当前部署约定。 |
 | 02 | 完成 | 命名使用随机十六进制前缀；三层各取一个字符，最多 4096 个末级目录，按需创建。不增加 Base58 shard 或去重。 |
 | 03 | 完成 | 实现分层存储，已有平铺 URL 仍能下载，不自动搬迁。 |
-| 04 | 待做 | 上传 ENV 和成功/失败响应：显式公开 URL 基址，不信任 Host。 |
-| 05 | 待做 | POST /upload，multipart file 字段，调用 Upload.save，201 JSON，上传后可下载。 |
+| 04 | 完成 | PUBLIC_BASE_URL 显式启用上传，MAX_UPLOAD_SIZE 控制实际文件上限；不信任 Host。 |
+| 05 | 完成 | POST /upload，multipart file 字段，调用 Upload.save，201 JSON，上传后可下载。 |
 | 06 | 待做 | 实际文件和整个请求字节限制，覆盖无 Content-Length/chunked。 |
 | 07 | 待做 | 单文件、额外字段、损坏 multipart；后续解析失败也清除本次发布文件。 |
 | 08 | 待做 | 有界上传并发，满额立即拒绝；异常/断开释放名额，下载不占上传名额。 |
