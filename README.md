@@ -34,6 +34,7 @@ Configure the service through environment variables, read once at startup:
 | `UPLOAD_TIMEOUT` | `60` | Total upload read deadline, seconds |
 | `CACHE_CONTROL` | `public, max-age=0, must-revalidate` | File cache policy, also sent on 304 |
 | `SHUTDOWN_TIMEOUT` | `10` | Grace period before closing remaining connections, seconds |
+| `WORKERS` | runtime CPU worker count | Maximum parallelism; set `1` for single-threaded execution |
 
 The storage root must exist; its fixed `files/` and `tmp/` subdirectories are
 created on startup if missing. Files inside `files/`, including subdirectories,
@@ -94,6 +95,8 @@ SIGTERM/SIGINT stop accepting connections and allow this grace period for existi
 transfers. Forced closure gives handlers up to one additional second to clean up.
 SIGKILL, power loss or a filesystem failure can leave private `tmp/` files; remove
 orphans only while the service is stopped. No automatic deletion policy is enabled.
+Only `src/server.cr` changes runtime parallelism and installs signal handlers.
+Requiring `fud` as a shard does not start a listener or change the host runtime.
 
 ## Saving Uploads
 

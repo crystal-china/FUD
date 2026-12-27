@@ -1,5 +1,9 @@
 require "./fud"
 
+workers = ENV["WORKERS"]?.try(&.to_i) || Fiber::ExecutionContext.default_workers_count
+raise ArgumentError.new("WORKERS must be positive") unless workers > 0
+Fiber::ExecutionContext.default.resize(workers)
+
 directory = ENV.fetch("STORAGE_DIR", "./data")
 url_prefix = ENV.fetch("URL_PREFIX", "/files").rstrip('/')
 host = ENV.fetch("HOST", "127.0.0.1")
