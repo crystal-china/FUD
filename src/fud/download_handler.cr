@@ -47,5 +47,17 @@ module FUD
         super
       end
     end
+
+    private def parse_ranges(header, file_size)
+      ranges = super
+      return ranges if ranges
+
+      # The standard parser treats an open range beyond EOF as malformed.
+      # Preserve its parser, but let the sender return the required 416.
+      start, _, finish = header.partition('-')
+      if finish.empty? && (offset = start.to_i64?) && offset >= file_size
+        [offset..offset]
+      end
+    end
   end
 end

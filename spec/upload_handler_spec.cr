@@ -2,12 +2,17 @@ require "./spec_helper"
 require "file_utils"
 
 private class PausedUploadBody < IO
+  @paused = false
+
   def initialize(@started : Channel(Nil), @release : Channel(Nil))
   end
 
   def read(slice : Bytes) : Int32
-    @started.send(nil)
-    @release.receive
+    unless @paused
+      @paused = true
+      @started.send(nil)
+      @release.receive
+    end
     0
   end
 
