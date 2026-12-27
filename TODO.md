@@ -46,8 +46,8 @@ File Upload Download：功能单一、可独立运行和作为 shard 引用的�
 | 03 | 完成 | 实现分层存储，已有平铺 URL 仍能下载，不自动搬迁。 |
 | 04 | 完成 | PUBLIC_BASE_URL 显式启用上传，MAX_UPLOAD_SIZE 控制实际文件上限；不信任 Host。 |
 | 05 | 完成 | POST /upload，multipart file 字段，调用 Upload.save，201 JSON，上传后可下载。 |
-| 06 | 待做 | 实际文件和整个请求字节限制，覆盖无 Content-Length/chunked。 |
-| 07 | 待做 | 单文件、额外字段、损坏 multipart；后续解析失败也清除本次发布文件。 |
+| 06 | 完成 | 实际文件和整个请求字节限制，覆盖无 Content-Length/chunked。 |
+| 07 | 完成 | 单文件、额外字段、损坏 multipart；后续解析失败也清除本次发布文件。 |
 | 08 | 待做 | 有界上传并发，满额立即拒绝；异常/断开释放名额，下载不占上传名额。 |
 | 09 | 待做 | 上传慢连接、超时、中断处理，优先使用标准库，不重写 HTTP。 |
 | 10 | 待做 | 正确下载 MIME、nosniff 等必要响应头，暂不扩大附件白名单。 |
