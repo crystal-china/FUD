@@ -1,8 +1,9 @@
-# image_server
+# FUD
 
-A minimal image upload and download service written in Crystal.
-The HTTP API currently supports streaming downloads only. A separate storage API
-can save uploads. Both use the Crystal standard library.
+FUD (File Upload Download) is a minimal file upload and download service written
+in Crystal. The HTTP API currently supports streaming downloads only. A separate
+storage API can save images; other upload types are planned. Both use the Crystal
+standard library.
 
 ## Usage
 
@@ -12,7 +13,7 @@ Requires Crystal 1.22.2 or later. No shards are needed.
 shards build
 mkdir -p data/files
 # Place an image named sample.png in data/files/.
-bin/image_server
+bin/fud
 # In another terminal:
 curl -I http://127.0.0.1:8080/files/sample.png
 ```
@@ -31,7 +32,7 @@ created on startup if missing. Files inside `files/`, including subdirectories,
 are public; `tmp/` is private.
 Keep storage writable only by the service and trusted administrators.
 
-For example, `URL_PREFIX=/images bin/image_server` serves
+For example, `URL_PREFIX=/images bin/fud` serves
 `./data/files/photo.png` at `/images/photo.png`. The prefix is a URL path, not a
 directory or full URL. Changing it does not move files or preserve the previous
 URL prefix. Restart to apply changes.
@@ -71,7 +72,7 @@ will be configured explicitly, not inferred from the request Host header.
 The storage helper accepts any readable `IO`, including non-seekable streams:
 
 ```crystal
-upload = ImageServer::Upload.save(source, directory: "./data", max_size: 1024 * 1024)
+upload = FUD::Upload.save(source, directory: "./data", max_size: 1024 * 1024)
 puts upload.path      # Final path inside data/files/.
 puts upload.size      # Actual bytes received.
 puts upload.mime_type # Detected MIME type.
@@ -104,7 +105,7 @@ crystal spec
 
 ## Contributing
 
-1. Fork it (<https://github.com/zw963/image_server/fork>)
+1. Fork it (<https://github.com/crystal-china/FUD/fork>)
 2. Create your feature branch (`git checkout -b my-new-feature`)
 3. Commit your changes (`git commit -am 'Add some feature'`)
 4. Push to the branch (`git push origin my-new-feature`)

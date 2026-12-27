@@ -4,10 +4,10 @@ require "./image_server/download_handler"
 require "./image_server/image_type"
 require "./image_server/upload"
 
-module ImageServer
+module FUD
   def self.server(directory : String, *, url_prefix : String = "/files") : HTTP::Server
     unless Dir.exists?(directory)
-      raise ArgumentError.new("Image directory does not exist: #{directory}")
+      raise ArgumentError.new("Storage directory does not exist: #{directory}")
     end
 
     {"files", "tmp"}.each do |name|

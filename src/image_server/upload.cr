@@ -1,4 +1,4 @@
-module ImageServer
+module FUD
   class Upload
     getter path : String
     getter size : Int64

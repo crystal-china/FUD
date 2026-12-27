@@ -1,5 +1,5 @@
 # Adapted from crystal-china/website's src/utils/image_type.cr.
-module ImageServer::ImageType
+module FUD::ImageType
   private JPEG_SIGNATURE  = Bytes[0xff, 0xd8, 0xff, read_only: true]
   private PNG_SIGNATURE   = Bytes[0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, read_only: true]
   private TIFF_SIGNATURES = {

@@ -1,6 +1,6 @@
 require "./spec_helper"
 
-describe ImageServer::ImageType do
+describe FUD::ImageType do
   it "recognizes JPEG, PNG, GIF and WebP from their headers" do
     headers = {
       "\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01" => "image/jpeg",
@@ -11,7 +11,7 @@ describe ImageServer::ImageType do
     }
 
     headers.each do |header, mime_type|
-      ImageServer::ImageType.detect(IO::Memory.new(header)).should eq(mime_type)
+      FUD::ImageType.detect(IO::Memory.new(header)).should eq(mime_type)
     end
   end
 
@@ -22,7 +22,7 @@ describe ImageServer::ImageType do
     }
 
     headers.each do |header|
-      ImageServer::ImageType.detect(IO::Memory.new(header)).should eq("image/avif")
+      FUD::ImageType.detect(IO::Memory.new(header)).should eq("image/avif")
     end
   end
 
@@ -36,7 +36,7 @@ describe ImageServer::ImageType do
     }
 
     headers.each do |header, mime_type|
-      ImageServer::ImageType.detect(IO::Memory.new(header)).should eq(mime_type)
+      FUD::ImageType.detect(IO::Memory.new(header)).should eq(mime_type)
     end
   end
 
@@ -50,7 +50,7 @@ describe ImageServer::ImageType do
     }
 
     headers.each do |header|
-      ImageServer::ImageType.detect(IO::Memory.new(header)).should eq("image/svg+xml")
+      FUD::ImageType.detect(IO::Memory.new(header)).should eq("image/svg+xml")
     end
   end
 
@@ -67,7 +67,7 @@ describe ImageServer::ImageType do
     }
 
     headers.each do |header|
-      ImageServer::ImageType.detect(IO::Memory.new(header)).should be_nil
+      FUD::ImageType.detect(IO::Memory.new(header)).should be_nil
     end
   end
 
@@ -79,7 +79,7 @@ describe ImageServer::ImageType do
     }
 
     headers.each do |header|
-      ImageServer::ImageType.detect(IO::Memory.new(header)).should be_nil
+      FUD::ImageType.detect(IO::Memory.new(header)).should be_nil
     end
   end
 
@@ -103,7 +103,7 @@ describe ImageServer::ImageType do
     }
 
     headers.each do |header|
-      ImageServer::ImageType.detect(IO::Memory.new(header)).should be_nil
+      FUD::ImageType.detect(IO::Memory.new(header)).should be_nil
     end
   end
 end

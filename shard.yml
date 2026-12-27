@@ -1,11 +1,11 @@
-name: image_server
+name: fud
 version: 0.1.0
 
 authors:
   - Billy.Zheng <vil963@gmail.com>
 
 targets:
-  image_server:
+  fud:
     main: src/server.cr
 
 crystal: '>= 1.22.2'

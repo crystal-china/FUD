@@ -1,8 +1,8 @@
 require "./spec_helper"
 
-describe ImageServer do
+describe FUD do
   it "serves existing files with their content type and length" do
-    with_image_server do |url|
+    with_fud do |url|
       response = HTTP::Client.get("#{url}/files/sample.png")
 
       response.status_code.should eq(200)
@@ -13,7 +13,7 @@ describe ImageServer do
   end
 
   it "supports HEAD without sending a response body" do
-    with_image_server do |url|
+    with_fud do |url|
       response = HTTP::Client.head("#{url}/files/sample.png")
 
       response.status_code.should eq(200)
@@ -23,7 +23,7 @@ describe ImageServer do
   end
 
   it "supports byte range downloads" do
-    with_image_server do |url|
+    with_fud do |url|
       headers = HTTP::Headers{"Range" => "bytes=1-3"}
       response = HTTP::Client.get("#{url}/files/sample.png", headers: headers)
 
@@ -34,7 +34,7 @@ describe ImageServer do
   end
 
   it "keeps conditional downloads working" do
-    with_image_server do |url|
+    with_fud do |url|
       first_response = HTTP::Client.get("#{url}/files/sample.png")
       headers = HTTP::Headers{"If-None-Match" => first_response.headers["ETag"]}
       response = HTTP::Client.get("#{url}/files/sample.png", headers: headers)
@@ -45,7 +45,7 @@ describe ImageServer do
   end
 
   it "serves public files without restricting filenames or subdirectories" do
-    with_image_server do |url, directory|
+    with_fud do |url, directory|
       nested_directory = File.join(directory, "files", "nested")
       nested_path = File.join(nested_directory, ".截图 100%.png")
       Dir.mkdir(nested_directory)
@@ -63,7 +63,7 @@ describe ImageServer do
   end
 
   it "returns 404 unless the request identifies a public file" do
-    with_image_server do |url, directory|
+    with_fud do |url, directory|
       temporary_path = File.join(directory, "tmp", "pending.png")
       other_directory = File.join(directory, "files-backup")
       other_path = File.join(other_directory, "sample.png")
@@ -84,7 +84,7 @@ describe ImageServer do
   end
 
   it "rejects uploads and other unsupported methods" do
-    with_image_server do |url|
+    with_fud do |url|
       response = HTTP::Client.post("#{url}/files/sample.png", body: "replacement")
 
       response.status_code.should eq(405)
@@ -94,7 +94,7 @@ describe ImageServer do
   end
 
   it "changes the URL prefix without changing storage directories" do
-    with_image_server(url_prefix: "/images") do |url, directory|
+    with_fud(url_prefix: "/images") do |url, directory|
       response = HTTP::Client.get("#{url}/images/sample.png")
 
       response.status_code.should eq(200)
@@ -108,16 +108,16 @@ describe ImageServer do
   end
 
   it "rejects a nonexistent storage directory" do
-    expect_raises(ArgumentError, "Image directory does not exist") do
-      ImageServer.server(File.tempname("image-server-missing"))
+    expect_raises(ArgumentError, "Storage directory does not exist") do
+      FUD.server(File.tempname("fud-missing"))
     end
   end
 
   it "creates public and private storage directories on startup" do
-    directory = File.tempname("image-server-empty")
+    directory = File.tempname("fud-empty")
     Dir.mkdir(directory)
 
-    server = ImageServer.server(directory)
+    server = FUD.server(directory)
 
     Dir.exists?(File.join(directory, "files")).should be_true
     Dir.exists?(File.join(directory, "tmp")).should be_true
@@ -130,10 +130,10 @@ describe ImageServer do
   end
 end
 
-private def with_image_server(*, url_prefix : String = "/files", &)
-  directory = File.tempname("image-server-spec")
+private def with_fud(*, url_prefix : String = "/files", &)
+  directory = File.tempname("fud-spec")
   Dir.mkdir(directory)
-  server = ImageServer.server(directory, url_prefix: url_prefix)
+  server = FUD.server(directory, url_prefix: url_prefix)
   files_directory = File.join(directory, "files")
   image_path = File.join(files_directory, "sample.png")
   File.write(image_path, "\x89PNG\r\n\x1a\n")
