@@ -13,6 +13,7 @@ module FUD
     end
 
     protected def dispatch(io)
+      io.tcp_nodelay = true if io.is_a?(TCPSocket)
       io.read_timeout = @read_timeout if io.responds_to?(:read_timeout=)
       io.write_timeout = @write_timeout if io.responds_to?(:write_timeout=)
       @clients_mutex.synchronize { @clients << io }
