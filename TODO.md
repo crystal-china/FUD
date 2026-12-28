@@ -24,7 +24,7 @@ File Upload Download：功能单一、可独立运行和作为 shard 引用的�
 - [x] 标准库流式下载，GET/HEAD、正常 Range、条件请求基线。
 - [x] ENV：HOST、PORT、STORAGE_DIR、URL_PREFIX；固定公开与临时目录。
 - [x] 从 Website 整理纯 Crystal 图片类型检测及测试。
-- [x] Upload.save：有界 IO.copy、失败清理、硬链接原子发布；已提交 f8bf8c6，不是仅在工作树中。
+- [x] FUD::SavedFile.from_io：有界 IO.copy、失败清理、硬链接原子发布；已提交 f8bf8c6，不是仅在工作树中。
 - [x] Website 浏览器有损 WebP，已用 Chromium/Firefox 验证；未实现服务端预览图。
 - [x] Website 内置 Nginx + Patchy：授权、上传、静态下载已上线并成功试传。
 - [x] Website public 已用命名卷，文档独立 Git 管理；Patchy bind mount 留到替换时删除。
@@ -42,10 +42,10 @@ File Upload Download：功能单一、可独立运行和作为 shard 引用的�
 | 步骤 | 状态 | 范围及验收 |
 | --- | --- | --- |
 | 01 | 完成 | 整理 TODO 和当前部署约定。 |
-| 02 | 待做 | 命名使用随机十六进制标识；三层各取一个字符，最多 4096 个末级目录，按需创建。不增加 Base58 shard 或去重。 |
-| 03 | 待做 | 实现分层存储，已有平铺 URL 仍能下载，不自动搬迁。 |
+| 02 | 完成 | 命名使用随机十六进制前缀；三层各取一个字符，最多 4096 个末级目录，按需创建。不增加 Base58 shard 或去重。 |
+| 03 | 完成 | 实现分层存储，已有平铺 URL 仍能下载，不自动搬迁。 |
 | 04 | 待做 | 上传 ENV 和成功/失败响应：显式公开 URL 基址，不信任 Host。 |
-| 05 | 待做 | POST /upload，multipart file 字段，调用 Upload.save，201 JSON，上传后可下载。 |
+| 05 | 待做 | POST /upload，multipart file 字段，调用 FUD::SavedFile.from_io，201 JSON，上传后可下载。 |
 | 06 | 待做 | 实际文件和整个请求字节限制，覆盖无 Content-Length/chunked。 |
 | 07 | 待做 | 单文件、额外字段、损坏 multipart；后续解析失败也清除本次发布文件。 |
 | 08 | 待做 | 有界上传并发，满额立即拒绝；异常/断开释放名额，下载不占上传名额。 |

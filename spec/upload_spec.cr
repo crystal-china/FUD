@@ -1,4 +1,5 @@
 require "./spec_helper"
+require "file_utils"
 
 private class UploadSource < IO
   getter read_count = 0
@@ -24,7 +25,7 @@ end
 
 private PNG_HEADER = "\x89PNG\r\n\x1a\n\x00\x00\x00\x0d"
 
-describe FUD::Upload do
+describe FUD::SavedFile do
   it "streams a non-seekable source and returns a saved file without losing its header" do
     with_upload_directory do |directory|
       content = PNG_HEADER + "x" * (128 * 1024)
@@ -32,9 +33,10 @@ describe FUD::Upload do
       input.skip(4)
       source = UploadSource.new(input)
 
-      upload = FUD::Upload.save(source, directory: directory, max_size: 256 * 1024)
+      upload = FUD::SavedFile.from_io(source, directory: directory, max_size: 256 * 1024)
 
-      File.dirname(upload.path).should eq(File.join(directory, "files"))
+      name = File.basename(upload.path)
+      File.dirname(upload.path).should eq(File.join(directory, "files", name[0].to_s, name[1].to_s, name[2].to_s))
       File.extname(upload.path).should eq(".png")
       upload.size.should eq(content.bytesize)
       upload.mime_type.should eq("image/png")
@@ -57,7 +59,7 @@ describe FUD::Upload do
         {"BM" + "\x00" * 10, ".bmp", "image/bmp"},
         {"II\x2a\x00" + "\x00" * 8, ".tiff", "image/tiff"},
       }.each do |content, extension, mime_type|
-        upload = FUD::Upload.save(IO::Memory.new(content), directory: directory, max_size: 1024)
+        upload = FUD::SavedFile.from_io(IO::Memory.new(content), directory: directory, max_size: 1024)
 
         File.extname(upload.path).should eq(extension)
         upload.mime_type.should eq(mime_type)
@@ -69,11 +71,11 @@ describe FUD::Upload do
 
   it "accepts the size boundary and rejects excess actual bytes without publishing" do
     with_upload_directory do |directory|
-      FUD::Upload.save(IO::Memory.new(PNG_HEADER), directory: directory, max_size: PNG_HEADER.bytesize)
+      FUD::SavedFile.from_io(IO::Memory.new(PNG_HEADER), directory: directory, max_size: PNG_HEADER.bytesize)
       source = IO::Memory.new(PNG_HEADER + "x" * 1024)
 
-      expect_raises(FUD::Upload::TooLargeError) do
-        FUD::Upload.save(source, directory: directory, max_size: PNG_HEADER.bytesize)
+      expect_raises(FUD::SavedFile::TooLargeError) do
+        FUD::SavedFile.from_io(source, directory: directory, max_size: PNG_HEADER.bytesize)
       end
 
       source.pos.should eq(PNG_HEADER.bytesize + 1)
@@ -87,12 +89,12 @@ describe FUD::Upload do
     with_upload_directory do |directory|
       source = UploadSource.new(IO::Memory.new("x" * 8192), fail_after: 1)
       expect_raises(IO::Error, "Interrupted upload") do
-        FUD::Upload.save(source, directory: directory, max_size: 16384)
+        FUD::SavedFile.from_io(source, directory: directory, max_size: 16384)
       end
 
       {"", "not an image", "<svg/>"}.each do |content|
-        expect_raises(FUD::Upload::UnsupportedTypeError) do
-          FUD::Upload.save(IO::Memory.new(content), directory: directory, max_size: 1024)
+        expect_raises(FUD::SavedFile::UnsupportedTypeError) do
+          FUD::SavedFile.from_io(IO::Memory.new(content), directory: directory, max_size: 1024)
         end
       end
 
@@ -106,19 +108,21 @@ describe FUD::Upload do
       reader, writer = IO.pipe
       spawn do
         name = "#{Dir.children(File.join(directory, "tmp")).first}.png"
-        File.write(File.join(directory, "files", name), "existing")
+        parent = File.join(directory, "files", name[0].to_s, name[1].to_s, name[2].to_s)
+        Dir.mkdir_p(parent)
+        File.write(File.join(parent, name), "existing")
         writer << PNG_HEADER
       ensure
         writer.close
       end
 
       expect_raises(File::AlreadyExistsError) do
-        FUD::Upload.save(reader, directory: directory, max_size: 1024)
+        FUD::SavedFile.from_io(reader, directory: directory, max_size: 1024)
       end
 
-      files = Dir.children(File.join(directory, "files"))
+      files = Dir.glob(File.join(directory, "files", "**", "*.png"))
       files.size.should eq(1)
-      File.read(File.join(directory, "files", files.first)).should eq("existing")
+      File.read(files.first).should eq("existing")
       Dir.children(File.join(directory, "tmp")).should be_empty
     ensure
       reader.try(&.close)
@@ -130,13 +134,14 @@ describe FUD::Upload do
     with_upload_directory do |directory|
       source = IO::Memory.new(PNG_HEADER)
       expect_raises(ArgumentError, "Maximum upload size must be positive") do
-        FUD::Upload.save(source, directory: directory, max_size: 0)
+        FUD::SavedFile.from_io(source, directory: directory, max_size: 0)
       end
       source.pos.should eq(0)
 
       Dir.delete(File.join(directory, "files"))
-      expect_raises(File::NotFoundError) do
-        FUD::Upload.save(source, directory: directory, max_size: 1024)
+      File.write(File.join(directory, "files"), "not a directory")
+      expect_raises(File::Error) do
+        FUD::SavedFile.from_io(source, directory: directory, max_size: 1024)
       end
       source.closed?.should be_false
       Dir.children(File.join(directory, "tmp")).should be_empty
@@ -151,13 +156,6 @@ private def with_upload_directory(&)
   yield directory
 ensure
   if directory && Dir.exists?(directory)
-    {"tmp", "files"}.each do |name|
-      path = File.join(directory, name)
-      next unless Dir.exists?(path)
-
-      Dir.children(path).each { |child| File.delete(File.join(path, child)) }
-      Dir.delete(path)
-    end
-    Dir.delete(directory)
+    FileUtils.rm_r(directory)
   end
 end

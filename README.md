@@ -72,7 +72,7 @@ will be configured explicitly, not inferred from the request Host header.
 The storage helper accepts any readable `IO`, including non-seekable streams:
 
 ```crystal
-upload = FUD::Upload.save(source, directory: "./data", max_size: 1024 * 1024)
+upload = FUD::SavedFile.from_io(source, directory: "./data", max_size: 1024 * 1024)
 puts upload.path      # Final path inside data/files/.
 puts upload.size      # Actual bytes received.
 puts upload.mime_type # Detected MIME type.
