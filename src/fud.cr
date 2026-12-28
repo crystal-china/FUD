@@ -2,7 +2,7 @@ require "http/server"
 require "./fud/version"
 require "./fud/download_handler"
 require "./fud/image_type"
-require "./fud/upload"
+require "./fud/saved_file"
 
 module FUD
   def self.server(directory : String, *, url_prefix : String = "/files") : HTTP::Server
