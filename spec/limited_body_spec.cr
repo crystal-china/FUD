@@ -1,0 +1,78 @@
+require "./spec_helper"
+
+private class LimitedBodySource < IO
+  getter reads = 0
+  getter skips = 0
+
+  def initialize(@source : IO, @peekable : Bool = true)
+  end
+
+  def read(slice : Bytes) : Int32
+    @reads += 1
+    @source.read(slice)
+  end
+
+  def peek : Bytes?
+    @source.peek if @peekable
+  end
+
+  def skip(count : Int) : Nil
+    @skips += 1
+    @source.skip(count)
+  end
+
+  def write(slice : Bytes) : NoReturn
+    raise IO::Error.new("Read-only source")
+  end
+end
+
+describe FUD::LimitedBody do
+  it "counts mixed reads and skips but not repeated peeks" do
+    source = IO::Memory.new("0123456789extra")
+    limited = FUD::LimitedBody.new(source, 10_i64)
+    2.times { limited.peek.not_nil!.size.should eq(11) }
+    source.pos.should eq(0)
+
+    limited.skip(6)
+    bytes = Bytes.new(4)
+    limited.read(bytes).should eq(4)
+    String.new(bytes).should eq("6789")
+    limited.peek.not_nil!.size.should eq(1)
+    expect_raises(FUD::SavedFile::TooLargeError) { limited.skip(100) }
+    source.pos.should eq(11)
+    expect_raises(FUD::SavedFile::TooLargeError) { limited.peek }
+    expect_raises(FUD::SavedFile::TooLargeError) { limited.skip(1) }
+    expect_raises(FUD::SavedFile::TooLargeError) { limited.read(bytes) }
+    source.pos.should eq(11)
+  end
+
+  it "distinguishes actual EOF at the limit from excess data" do
+    limited = FUD::LimitedBody.new(IO::Memory.new("0123456789"), 10_i64)
+    limited.skip(10)
+    limited.peek.not_nil!.should be_empty
+    limited.gets_to_end.should eq("")
+  end
+
+  it "keeps delimited reads on the underlying peek and skip fast path" do
+    content = "x" * (64 * 1024)
+    source = LimitedBodySource.new(IO::Memory.new(content + "ENDtail"))
+    limited = FUD::LimitedBody.new(source, (content.bytesize + 7).to_i64)
+    delimited = IO::Delimited.new(limited, "END")
+    output = IO::Memory.new
+
+    IO.copy(delimited, output)
+
+    output.to_s.should eq(content)
+    source.reads.should eq(0)
+    source.skips.should be > 0
+    limited.gets_to_end.should eq("tail")
+  end
+
+  it "still enforces the limit when the source cannot peek" do
+    source = IO::Memory.new("0123456789extra")
+    limited = FUD::LimitedBody.new(LimitedBodySource.new(source, peekable: false), 10_i64)
+    limited.peek.should be_nil
+    expect_raises(FUD::SavedFile::TooLargeError) { limited.gets_to_end }
+    source.pos.should eq(11)
+  end
+end

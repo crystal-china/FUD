@@ -3,22 +3,29 @@ require "./fud/version"
 require "./fud/download_handler"
 require "./fud/image_type"
 require "./fud/saved_file"
+require "./fud/limited_body"
 require "./fud/upload_handler"
 
 module FUD
+  DEFAULT_STORAGE_DIR      = "./data"
+  DEFAULT_URL_PREFIX       = "/files"
+  DEFAULT_MAX_UPLOAD_SIZE  = 5_i64 * 1024 * 1024
+  DEFAULT_REQUEST_OVERHEAD = 128_i64 * 1024
+
   def self.server(
     directory : String,
     *,
-    url_prefix : String = "/files",
+    url_prefix : String = DEFAULT_URL_PREFIX,
     public_base_url : String? = nil,
-    max_upload_size : Int64 = 5_i64 * 1024 * 1024,
+    max_upload_size : Int64 = DEFAULT_MAX_UPLOAD_SIZE,
+    max_request_size : Int64 = max_upload_size + DEFAULT_REQUEST_OVERHEAD,
   ) : HTTP::Server
     unless Dir.exists?(directory)
       raise ArgumentError.new("Storage directory does not exist: #{directory}")
     end
 
     prefix = url_prefix.strip.strip('/')
-    url_prefix = prefix.empty? ? "/files" : "/#{prefix}"
+    url_prefix = prefix.empty? ? DEFAULT_URL_PREFIX : "/#{prefix}"
     public_base_url = public_base_url.try(&.strip.rstrip('/'))
 
     {"files", "tmp"}.each do |name|
@@ -31,6 +38,7 @@ module FUD
       public_base_url: public_base_url,
       url_prefix: url_prefix,
       max_size: max_upload_size,
+      max_request_size: max_request_size,
     )
 
     handlers << DownloadHandler.new(
