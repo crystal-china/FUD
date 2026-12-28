@@ -1,7 +1,6 @@
 module FUD
   class DownloadHandler < HTTP::StaticFileHandler
-    def initialize(directory : String, *, url_prefix : String)
-      @url_prefix = url_prefix.rstrip('/')
+    def initialize(directory : String, *, @url_prefix : String)
       super(directory, fallthrough: false, directory_listing: false)
     end
 

@@ -1,9 +1,8 @@
 # FUD
 
 FUD (File Upload Download) is a minimal file upload and download service written
-in Crystal. The HTTP API currently supports streaming downloads only. A separate
-storage API can save images; other upload types are planned. Both use the Crystal
-standard library.
+in Crystal using the standard library. It streams image uploads and file downloads;
+other upload types are planned. No framework or database is required.
 
 ## Usage
 
@@ -26,6 +25,8 @@ Configure the service through environment variables, read once at startup:
 | `PORT` | `8080` | Listen port |
 | `STORAGE_DIR` | `./data` | Storage root |
 | `URL_PREFIX` | `/files` | Public URL path prefix, such as `/images` |
+| `PUBLIC_BASE_URL` | unset | Optional prefix for returned download URLs, e.g. `https://files.example.com` |
+| `MAX_UPLOAD_SIZE` | `5242880` | Maximum actual file size in bytes |
 
 The storage root must exist; its fixed `files/` and `tmp/` subdirectories are
 created on startup if missing. Files inside `files/`, including subdirectories,
@@ -34,7 +35,13 @@ Keep storage writable only by the service and trusted administrators.
 
 For example, `URL_PREFIX=/images bin/fud` serves
 `./data/files/photo.png` at `/images/photo.png`. The prefix is a URL path, not a
-directory or full URL. Changing it does not move files or preserve the previous
+directory or full URL. A missing leading slash is added and trailing slashes are
+removed; `images` and `/images/` both use `/images`. Surrounding whitespace is
+trimmed. Empty, whitespace-only or slash-only prefixes use `/files`.
+A blank `PUBLIC_BASE_URL` is treated as unset; otherwise its surrounding whitespace
+and trailing slashes are removed. Set it to a valid HTTP(S) base URL; the service
+does not validate its format.
+Changing it does not move files or preserve the previous
 URL prefix. Restart to apply changes.
 
 For a Quadlet container, add settings under `[Container]`:
@@ -61,11 +68,25 @@ After editing only its environment file, restart the service.
 - Existing `.gz` copies use the standard library's precompressed-file handling;
   automatic SVG/BMP gzip generation is not implemented yet.
 
-Planned upload API (not implemented): `POST /upload` on a separate, internal
-listener, accepting one multipart file field named `file`. Success returns
-`201` and JSON such as `{"url":"https://images.example.com/files/generated.png"}`.
-The public download listener does not provide this route. The public base URL
-will be configured explicitly, not inferred from the request Host header.
+`POST /upload` saves the first multipart field, which must be a file named `file`.
+After saving the first file, it stops parsing and closes the connection after
+responding, without waiting for subsequent files. Already transmitted or buffered
+data cannot be recalled.
+Success returns `201` and JSON with `url`, `size` and `mime_type`.
+Errors return JSON with `error`: `400` for invalid input, `413` for excess bytes,
+`415` for unsupported types, and `405` for unsupported methods.
+With `PUBLIC_BASE_URL`, `url` is a complete download URL. Without it, `url` is
+a path such as `/files/a/b/c/example.png`. Uploads work in both cases.
+
+```sh
+PUBLIC_BASE_URL=https://files.example.com bin/fud
+curl -F file=@sample.png http://127.0.0.1:8080/upload
+```
+
+Uploads are unauthenticated. Keep the listener private when using an authenticating
+reverse proxy; publicly forward only downloads and the authorized upload route.
+Upload and download share a listener; no extra container port is required.
+The public base URL is never inferred from the request Host header.
 
 ## Saving Uploads
 
@@ -94,8 +115,8 @@ Publication uses a hard link on the same filesystem, then removes the temporary
 name. This does not copy image data and cannot overwrite an existing name; a
 collision raises an error. Both directories must be on the same filesystem.
 Failures close and remove the temporary file; successful saves return the final
-path without requiring a callback or a separate publish operation. The HTTP
-upload endpoint is still not implemented.
+path without requiring a callback or a separate publish operation. Random names
+are distributed over three prefix directories, created only when needed.
 
 ## Development
 
