@@ -16,6 +16,7 @@ module FUD
   DEFAULT_UPLOAD_TIMEOUT   = 60.seconds
   DEFAULT_READ_TIMEOUT     = 30.seconds
   DEFAULT_WRITE_TIMEOUT    = 30.seconds
+  DEFAULT_CACHE_CONTROL    = "public, max-age=0, must-revalidate"
 
   def self.server(
     directory : String,
@@ -27,6 +28,7 @@ module FUD
     upload_timeout : Time::Span = DEFAULT_UPLOAD_TIMEOUT,
     read_timeout : Time::Span = DEFAULT_READ_TIMEOUT,
     write_timeout : Time::Span = DEFAULT_WRITE_TIMEOUT,
+    cache_control : String = DEFAULT_CACHE_CONTROL,
   ) : Server
     unless Dir.exists?(directory)
       raise ArgumentError.new("Storage directory does not exist: #{directory}")
@@ -52,7 +54,8 @@ module FUD
 
     handlers << DownloadHandler.new(
       File.join(directory, "files"),
-      url_prefix: url_prefix
+      url_prefix: url_prefix,
+      cache_control: cache_control
     )
 
     Server.new(

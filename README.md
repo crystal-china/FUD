@@ -31,6 +31,7 @@ Configure the service through environment variables, read once at startup:
 | `READ_TIMEOUT` | `30` | Socket read inactivity timeout, seconds |
 | `WRITE_TIMEOUT` | `30` | Socket write inactivity timeout, seconds |
 | `UPLOAD_TIMEOUT` | `60` | Total upload read deadline, seconds |
+| `CACHE_CONTROL` | `public, max-age=0, must-revalidate` | File cache policy, also sent on 304 |
 
 The file limit must be positive. The entire multipart body is limited to the file
 limit plus 128 KiB for headers, boundaries and other multipart overhead.
@@ -108,6 +109,11 @@ The public base URL is never inferred from the request Host header.
 The upload deadline is checked before and after body IO operations, including
 `peek` and `skip`. `READ_TIMEOUT` limits socket read inactivity. These checks do
 not provide hard real-time cancellation of an ongoing IO operation.
+
+The default cache policy revalidates files. For a volume containing only immutable
+uploads, use `CACHE_CONTROL='public, max-age=31536000, immutable'`. Previously cached
+copies may outlive deletion from the server. ETag/Last-Modified come from filesystem
+metadata, without reading file contents or calculating a digest per download.
 
 ## Saving Uploads
 

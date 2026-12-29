@@ -1,6 +1,11 @@
 module FUD
   class DownloadHandler < HTTP::StaticFileHandler
-    def initialize(directory : String, *, @url_prefix : String)
+    def initialize(
+      directory : String,
+      *,
+      @url_prefix : String,
+      @cache_control : String = DEFAULT_CACHE_CONTROL,
+    )
       super(directory, fallthrough: false, directory_listing: false)
     end
 
@@ -13,6 +18,11 @@ module FUD
 
     protected def request_path(path : String) : String
       Path.posix(path).expand("/").to_s.lchop(@url_prefix)
+    end
+
+    private def serve_file_with_cache(context, file_info, file_path)
+      context.response.headers["Cache-Control"] = @cache_control
+      super
     end
   end
 end
