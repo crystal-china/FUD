@@ -48,6 +48,19 @@ describe FUD do
     end
   end
 
+  it "ignores Range on HEAD and returns the full file length without a body" do
+    with_fud do |url|
+      response = HTTP::Client.head(
+        "#{url}/files/sample.png",
+        headers: HTTP::Headers{"Range" => "bytes=1-3"},
+      )
+
+      response.status_code.should eq(200)
+      response.headers["Content-Length"].should eq("8")
+      response.body.should be_empty
+    end
+  end
+
   it "serves public files without restricting filenames or subdirectories" do
     with_fud do |url, directory|
       nested_directory = File.join(directory, "files", "nested")

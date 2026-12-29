@@ -23,7 +23,23 @@ module FUD
 
     private def serve_file_with_cache(context, file_info, file_path)
       context.response.headers["Cache-Control"] = @cache_control
+
+      # HEAD 只返回响应头；删除 Range，避免标准库进入范围发送分支，
+      # 绕过不读取文件主体的 serve_file_full 实现。
+      if context.request.method == "HEAD"
+        context.request.headers.delete("Range")
+      end
+
       super
+    end
+
+    private def serve_file_full(context, file, file_info)
+      if context.request.method == "HEAD"
+        context.response.status_code = 200
+        context.response.content_length = file_info.size
+      else
+        super
+      end
     end
   end
 end
