@@ -43,10 +43,16 @@ private class FailingUploadResponse < HTTP::Server::Response
   end
 end
 
-private def with_upload_handler(*, max_size = 1024_i64, public_base_url : String? = nil, url_prefix : String = "/files", &)
+private def with_upload_handler(*, max_size = 1024_i64, max_uploads = FUD::DEFAULT_MAX_UPLOADS, public_base_url : String? = nil, url_prefix : String = "/files", &)
   directory = File.tempname("fud-http-upload")
   Dir.mkdir(directory)
-  server = FUD.server(directory, public_base_url: public_base_url, max_upload_size: max_size, url_prefix: url_prefix)
+  server = FUD.server(
+    directory,
+    public_base_url: public_base_url,
+    max_upload_size: max_size,
+    max_uploads: max_uploads,
+    url_prefix: url_prefix,
+  )
   address = server.bind_tcp("127.0.0.1", 0)
   spawn { server.listen }
   Fiber.yield
@@ -224,6 +230,44 @@ describe FUD::UploadHandler do
       end
     end
   end
+
+  it "rejects disconnects during file or epilogue transfer and releases the upload slot" do
+    {false, true}.each do |chunked|
+      {false, true}.each do |complete_part|
+        with_upload_handler(max_uploads: 1) do |url, directory|
+          content = "\x89PNG\r\n\x1a\n\x00\x00\x00\x0d"
+          body = upload_body(content)
+          body = body.sub("\r\n--fud-boundary--\r\n", "") unless complete_part
+          framing = chunked ? "Transfer-Encoding: chunked" : "Content-Length: #{body.bytesize + 100}"
+          socket = TCPSocket.new("127.0.0.1", URI.parse(url).port.not_nil!)
+          socket.read_timeout = 2.seconds
+
+          socket << "POST /upload HTTP/1.1\r\nHost: localhost\r\n#{framing}\r\nContent-Type: multipart/form-data; boundary=fud-boundary\r\nConnection: close\r\n\r\n"
+          socket << (chunked ? "#{body.bytesize.to_s(16)}\r\n#{body}\r\n" : body)
+          socket.flush
+          socket.close_write
+
+          response = HTTP::Client::Response.from_io(socket)
+
+          response.status_code.should eq(400)
+          socket.read_byte.should be_nil
+          Dir.children(File.join(directory, "tmp")).should be_empty
+          Dir.glob(File.join(directory, "files", "**", "*.png")).should be_empty
+
+          response = HTTP::Client.post(
+            "#{url}/upload",
+            headers: upload_headers,
+            body: upload_body(content),
+          )
+
+          response.status_code.should eq(201)
+        ensure
+          socket.try(&.close)
+        end
+      end
+    end
+  end
+
 
   it "aborts multipart cleanup without consuming the rest of an oversized file" do
     with_upload_handler do |_, directory|

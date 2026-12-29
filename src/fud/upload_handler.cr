@@ -82,6 +82,11 @@ module FUD
 
       limited_body.skip_to_end
 
+      # multipart 已结束，不代表客户端发满了声明的 HTTP 请求体。
+      if body.is_a?(HTTP::FixedLengthContent) && body.read_remaining > 0
+        raise IO::EOFError.new("Incomplete request body")
+      end
+
       saved = upload || raise ArgumentError.new("Missing file field")
       accepted = true
 
