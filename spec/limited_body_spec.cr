@@ -35,9 +35,6 @@ describe FUD::LimitedBody do
     expect_raises(IO::TimeoutError) { limited.read(Bytes.new(1)) }
     expect_raises(IO::TimeoutError) { limited.peek }
     expect_raises(IO::TimeoutError) { limited.skip(1) }
-    error = ArgumentError.new("Original failure")
-    limited.abort(error)
-    expect_raises(ArgumentError) { limited.peek }.same?(error).should be_true
     source.reads.should eq(0)
     source.peeks.should eq(0)
     source.skips.should eq(0)
@@ -86,6 +83,27 @@ describe FUD::LimitedBody do
     expect_raises(FUD::SavedFile::TooLargeError) { limited.skip(1) }
     expect_raises(FUD::SavedFile::TooLargeError) { limited.read(bytes) }
     source.pos.should eq(11)
+  end
+
+  it "prevents multipart ensure from reading after abort and preserves the original exception" do
+    body = "--boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"x.png\"\r\n\r\nunread\r\n--boundary--\r\n"
+    source = LimitedBodySource.new(IO::Memory.new(body))
+    limited = FUD::LimitedBody.new(source, body.bytesize.to_i64)
+    failure = ArgumentError.new("Rejected part")
+    calls = {0, 0, 0}
+
+    raised = expect_raises(ArgumentError) do
+      HTTP::FormData.parse(limited, "boundary") do |part|
+        limited.abort(failure)
+        calls = {source.reads, source.peeks, source.skips}
+
+        raise failure
+
+      end
+    end
+
+    raised.same?(failure).should be_true
+    {source.reads, source.peeks, source.skips}.should eq(calls)
   end
 
   it "distinguishes actual EOF at the limit from excess data" do

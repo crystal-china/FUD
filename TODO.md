@@ -47,9 +47,9 @@ File Upload Download：功能单一、可独立运行和作为 shard 引用的�
 | 04 | 完成 | PUBLIC_BASE_URL 可选：设置时返回完整下载 URL，否则返回路径，不影响上传；MAX_UPLOAD_SIZE 控制实际文件上限。 |
 | 05 | 完成 | POST /upload，仅接受一个 file 文件字段；成功返回 201 和 url、size、mime_type，多个文件由客户端分别请求、分别处理结果。 |
 | 06 | 完成 | 只配置文件上限，请求上限固定为文件上限加 128 KiB；Content-Length 超限预拒绝，其余按实际读取量限制；LimitedBody 转发受限 peek/skip，保留缓冲快路径并统一计数。 |
-| 07 | 完成 | 覆盖额外字段拒绝、损坏 multipart 和失败清理；拒绝 Content-Length 未收满就断开的请求；Block 异常时中止 LimitedBody，阻止标准库 ensure 继续读取并保留原异常。 |
+| 07 | 完成 | 覆盖额外字段、损坏 multipart、epilogue 与请求总大小边界、读取/发布/响应失败后的清理及上传名额恢复；拒绝 Content-Length 未收满就断开的请求。Block 异常时中止 LimitedBody，阻止标准库 ensure 继续读取并保留原异常。 |
 | 08 | 完成 | 有界上传并发，满额立即拒绝；异常/断开释放名额，下载不占上传名额。 |
-| 09 | 完成 | Socket 读写空闲超时和上传总读取期限，覆盖 read/peek/skip；在 IO 调用前后检查，不宣称硬实时中断。 |
+| 09 | 完成 | Socket 读写空闲超时和上传总读取期限，覆盖 read/peek/skip；真实连接验证停发、慢速发送、请求头停滞和写入背压。总期限无法打断已阻塞读取，超限 1 字节后停发也可能先触发读超时。 |
 | 10 | 完成 | 标准库 MIME 和 nosniff 响应头，不统一设置 CSP；新增附件格式时再按类型评估预览和下载策略，暂不扩大附件白名单。 |
 | 11 | 完成 | 可配置 Cache-Control、标准库 Last-Modified/ETag/304；默认要求重验证，immutable 仅在仅存不可变文件时配置。 |
 | 12 | 进行中 | HEAD 不读取文件主体并忽略 Range；If-Range 日期完全匹配才返回范围，否则完整下载；异常/多 Range、错误长度和下载断开边界待完成。 |
