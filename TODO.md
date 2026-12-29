@@ -46,7 +46,7 @@ File Upload Download：功能单一、可独立运行和作为 shard 引用的�
 | 03 | 完成 | 实现分层存储，已有平铺 URL 仍能下载，不自动搬迁。 |
 | 04 | 完成 | PUBLIC_BASE_URL 可选：设置时返回完整下载 URL，否则返回路径，不影响上传；MAX_UPLOAD_SIZE 控制实际文件上限。 |
 | 05 | 完成 | POST /upload，仅接受一个 file 文件字段；成功返回 201 和 url、size、mime_type，多个文件由客户端分别请求、分别处理结果。 |
-| 06 | 完成 | 文件与请求字节上限：Content-Length 超限预拒绝，其余按实际读取量限制；LimitedBody 转发受限 peek/skip，保留缓冲快路径并统一计数。 |
+| 06 | 完成 | 只配置文件上限，请求上限固定为文件上限加 128 KiB；Content-Length 超限预拒绝，其余按实际读取量限制；LimitedBody 转发受限 peek/skip，保留缓冲快路径并统一计数。 |
 | 07 | 完成 | 覆盖额外字段拒绝、损坏 multipart 和失败清理；Block 异常时中止 LimitedBody，阻止标准库 ensure 继续读取并保留原异常。 |
 | 08 | 完成 | 有界上传并发，满额立即拒绝；异常/断开释放名额，下载不占上传名额。 |
 | 09 | 完成 | Socket 读写空闲超时和上传总读取期限，覆盖 read/peek/skip；在 IO 调用前后检查，不宣称硬实时中断。 |

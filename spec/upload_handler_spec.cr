@@ -43,10 +43,10 @@ private class FailingUploadResponse < HTTP::Server::Response
   end
 end
 
-private def with_upload_handler(*, max_size = 1024_i64, max_request_size : Int64? = nil, public_base_url : String? = nil, url_prefix : String = "/files", &)
+private def with_upload_handler(*, max_size = 1024_i64, public_base_url : String? = nil, url_prefix : String = "/files", &)
   directory = File.tempname("fud-http-upload")
   Dir.mkdir(directory)
-  server = FUD.server(directory, public_base_url: public_base_url, max_upload_size: max_size, max_request_size: max_request_size, url_prefix: url_prefix)
+  server = FUD.server(directory, public_base_url: public_base_url, max_upload_size: max_size, url_prefix: url_prefix)
   address = server.bind_tcp("127.0.0.1", 0)
   spawn { server.listen }
   Fiber.yield
@@ -72,7 +72,6 @@ describe FUD::UploadHandler do
           directory,
           url_prefix: "/files",
           max_size: 1024_i64,
-          max_request_size: 2048_i64,
         )
         content = "\x89PNG\r\n\x1a\n\x00\x00\x00\x0d"
         request = HTTP::Request.new(
@@ -99,7 +98,6 @@ describe FUD::UploadHandler do
         directory,
         url_prefix: "/files",
         max_size: 1024_i64,
-        max_request_size: 2048_i64,
         max_uploads: 1,
       )
       handler.next = FUD::DownloadHandler.new(File.join(directory, "files"), url_prefix: "/files")
@@ -129,17 +127,12 @@ describe FUD::UploadHandler do
   it "rejects invalid limits when the upload handler is constructed directly" do
     {0_i64, -1_i64}.each do |size|
       expect_raises(ArgumentError, "Maximum upload size must be positive") do
-        FUD::UploadHandler.new(".", url_prefix: "/files", max_size: size, max_request_size: 2048_i64)
-      end
-    end
-    {0_i64, -1_i64, 1024_i64}.each do |size|
-      expect_raises(ArgumentError, "Request limit must exceed file limit") do
-        FUD::UploadHandler.new(".", url_prefix: "/files", max_size: 1024_i64, max_request_size: size)
+        FUD::UploadHandler.new(".", url_prefix: "/files", max_size: size)
       end
     end
     {Time::Span.zero, -1.second}.each do |timeout|
       expect_raises(ArgumentError, "Upload timeout must be positive") do
-        FUD::UploadHandler.new(".", url_prefix: "/files", max_size: 1024_i64, max_request_size: 2048_i64, upload_timeout: timeout)
+        FUD::UploadHandler.new(".", url_prefix: "/files", max_size: 1024_i64, upload_timeout: timeout)
       end
     end
   end
@@ -147,7 +140,7 @@ describe FUD::UploadHandler do
   it "rejects nonpositive concurrency when the upload handler is constructed directly" do
     {0, -1}.each do |max_uploads|
       expect_raises(ArgumentError, "MAX_UPLOADS must be positive") do
-        FUD::UploadHandler.new(".", url_prefix: "/files", max_size: 1024_i64, max_request_size: 2048_i64, max_uploads: max_uploads)
+        FUD::UploadHandler.new(".", url_prefix: "/files", max_size: 1024_i64, max_uploads: max_uploads)
       end
     end
   end
@@ -167,7 +160,7 @@ describe FUD::UploadHandler do
   end
 
   it "does not turn downstream handler errors into upload errors" do
-    handler = FUD::UploadHandler.new(".", url_prefix: "/files", max_size: 1024_i64, max_request_size: 2048_i64)
+    handler = FUD::UploadHandler.new(".", url_prefix: "/files", max_size: 1024_i64)
     handler.next = FailingUploadNextHandler.new
     context = HTTP::Server::Context.new(HTTP::Request.new("GET", "/other"), HTTP::Server::Response.new(IO::Memory.new))
 
@@ -240,7 +233,7 @@ describe FUD::UploadHandler do
       request = HTTP::Request.new("POST", "/upload", headers: upload_headers, body: source)
       output = IO::Memory.new
       context = HTTP::Server::Context.new(request, HTTP::Server::Response.new(output))
-      handler = FUD::UploadHandler.new(directory, url_prefix: "/files", max_size: 1024_i64, max_request_size: 2048_i64)
+      handler = FUD::UploadHandler.new(directory, url_prefix: "/files", max_size: 1024_i64)
 
       handler.call(context)
       context.response.close
@@ -258,10 +251,10 @@ describe FUD::UploadHandler do
     with_upload_handler do |_, directory|
       source = IO::Memory.new("unread")
       headers = upload_headers
-      headers["Content-Length"] = "4096"
+      headers["Content-Length"] = (1024_i64 + FUD::DEFAULT_REQUEST_OVERHEAD + 1).to_s
       request = HTTP::Request.new("POST", "/upload", headers: headers, body: source)
       context = HTTP::Server::Context.new(request, HTTP::Server::Response.new(IO::Memory.new))
-      handler = FUD::UploadHandler.new(directory, url_prefix: "/files", max_size: 1024_i64, max_request_size: 2048_i64)
+      handler = FUD::UploadHandler.new(directory, url_prefix: "/files", max_size: 1024_i64)
 
       handler.call(context)
 

@@ -23,7 +23,6 @@ module FUD
     url_prefix : String = DEFAULT_URL_PREFIX,
     public_base_url : String? = nil,
     max_upload_size : Int64 = DEFAULT_MAX_UPLOAD_SIZE,
-    max_request_size : Int64? = nil,
     max_uploads : Int32 = DEFAULT_MAX_UPLOADS,
     upload_timeout : Time::Span = DEFAULT_UPLOAD_TIMEOUT,
     read_timeout : Time::Span = DEFAULT_READ_TIMEOUT,
@@ -32,8 +31,6 @@ module FUD
     unless Dir.exists?(directory)
       raise ArgumentError.new("Storage directory does not exist: #{directory}")
     end
-
-    max_request_size ||= max_upload_size + DEFAULT_REQUEST_OVERHEAD
 
     prefix = url_prefix.strip.strip('/')
     url_prefix = prefix.empty? ? DEFAULT_URL_PREFIX : "/#{prefix}"
@@ -49,7 +46,6 @@ module FUD
       public_base_url: public_base_url,
       url_prefix: url_prefix,
       max_size: max_upload_size,
-      max_request_size: max_request_size,
       max_uploads: max_uploads,
       upload_timeout: upload_timeout,
     )

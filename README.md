@@ -27,13 +27,13 @@ Configure the service through environment variables, read once at startup:
 | `URL_PREFIX` | `/files` | Public URL path prefix, such as `/images` |
 | `PUBLIC_BASE_URL` | unset | Optional prefix for returned download URLs, e.g. `https://files.example.com` |
 | `MAX_UPLOAD_SIZE` | `5242880` | Maximum actual file size in bytes |
-| `MAX_REQUEST_SIZE` | file limit + 128 KiB | Maximum entire multipart body, including headers and fields |
 | `MAX_UPLOADS` | `16` | Concurrent uploads; excess requests receive `503` without queuing |
 | `READ_TIMEOUT` | `30` | Socket read inactivity timeout, seconds |
 | `WRITE_TIMEOUT` | `30` | Socket write inactivity timeout, seconds |
 | `UPLOAD_TIMEOUT` | `60` | Total upload read deadline, seconds |
 
-The file limit must be positive, and the request limit must exceed the file limit.
+The file limit must be positive. The entire multipart body is limited to the file
+limit plus 128 KiB for headers, boundaries and other multipart overhead.
 
 The storage root must exist; its fixed `files/` and `tmp/` subdirectories are
 created on startup if missing. Files inside `files/`, including subdirectories,
@@ -80,7 +80,8 @@ containing the file to upload. Requests containing additional parts are rejected
 with `400` (`{"error":"Invalid multipart upload"}`), and any file saved for that
 request is removed. Clients upload multiple files using separate requests and
 handle each result independently.
-`MAX_UPLOAD_SIZE` limits file bytes; `MAX_REQUEST_SIZE` limits the entire request.
+`MAX_UPLOAD_SIZE` limits file bytes; the entire request is limited to that size
+plus 128 KiB.
 Oversized `Content-Length` is rejected before reading; chunked requests are bounded
 by actual bytes consumed.
 

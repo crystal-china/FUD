@@ -10,20 +10,19 @@ module FUD
       *,
       @url_prefix : String,
       @max_size : Int64,
-      @max_request_size : Int64,
       @public_base_url : String? = nil,
       max_uploads : Int32 = DEFAULT_MAX_UPLOADS,
       @upload_timeout : Time::Span = DEFAULT_UPLOAD_TIMEOUT,
     )
       raise ArgumentError.new("Maximum upload size must be positive") if @max_size <= 0
 
-      raise ArgumentError.new("Request limit must exceed file limit") if @max_request_size <= @max_size
-
       raise ArgumentError.new("MAX_UPLOADS must be positive") if max_uploads <= 0
 
       raise ArgumentError.new("Upload timeout must be positive") if @upload_timeout <= Time::Span.zero
 
+      @max_request_size = @max_size + DEFAULT_REQUEST_OVERHEAD
       @slots = Channel(Nil).new(max_uploads)
+
       max_uploads.times { @slots.send(nil) }
     end
 
