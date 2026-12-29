@@ -9,10 +9,10 @@ private class FailingUploadNextHandler
   end
 end
 
-private def with_upload_handler(*, max_size = 1024_i64, public_base_url : String? = nil, url_prefix : String = "/files", &)
+private def with_upload_handler(*, max_size = 1024_i64, max_request_size : Int64? = nil, public_base_url : String? = nil, url_prefix : String = "/files", &)
   directory = File.tempname("fud-http-upload")
   Dir.mkdir(directory)
-  server = FUD.server(directory, public_base_url: public_base_url, max_upload_size: max_size, url_prefix: url_prefix)
+  server = FUD.server(directory, public_base_url: public_base_url, max_upload_size: max_size, max_request_size: max_request_size, url_prefix: url_prefix)
   address = server.bind_tcp("127.0.0.1", 0)
   spawn { server.listen }
   Fiber.yield
@@ -31,6 +31,17 @@ private def upload_headers
 end
 
 describe FUD::UploadHandler do
+  it "rejects invalid file and request limits" do
+    {0_i64, -1_i64}.each do |size|
+      expect_raises(ArgumentError, "Maximum upload size must be positive") do
+        FUD.server(".", max_upload_size: size)
+      end
+    end
+    expect_raises(ArgumentError, "Request limit must exceed file limit") do
+      FUD.server(".", max_request_size: FUD::DEFAULT_MAX_UPLOAD_SIZE)
+    end
+  end
+
   {"images", "/images/", " images/ ", "", " ", "/", "///"}.each do |prefix|
     it "uses normalized prefix #{prefix.inspect} for upload results and downloads" do
       with_upload_handler(url_prefix: prefix) do |url|
@@ -46,7 +57,7 @@ describe FUD::UploadHandler do
   end
 
   it "does not turn downstream handler errors into upload errors" do
-    handler = FUD::UploadHandler.new(".", url_prefix: "/files", max_size: 1024_i64)
+    handler = FUD::UploadHandler.new(".", url_prefix: "/files", max_size: 1024_i64, max_request_size: 2048_i64)
     handler.next = FailingUploadNextHandler.new
     context = HTTP::Server::Context.new(HTTP::Request.new("GET", "/other"), HTTP::Server::Response.new(IO::Memory.new))
 
@@ -61,6 +72,7 @@ describe FUD::UploadHandler do
         content = "\x89PNG\r\n\x1a\n\x00\x00\x00\x0d"
         response = HTTP::Client.post("#{url}/upload", headers: upload_headers, body: upload_body(content))
         response.status_code.should eq(201)
+        response.headers["Connection"]?.should_not eq("close")
         result = JSON.parse(response.body)
         result["url"].as_s.should start_with("#{base_url.try(&.strip.rstrip('/'))}/files/")
         result["size"].as_i.should eq(content.bytesize)
@@ -71,44 +83,81 @@ describe FUD::UploadHandler do
     end
   end
 
-  it "keeps the first file and ignores subsequent files and fields" do
-    with_upload_handler(max_size: 12_i64) do |url, directory|
-      content = "\x89PNG\r\n\x1a\n\x00\x00\x00\x0d"
-      body = upload_body(content).sub("--fud-boundary--\r\n", "")
-      body += upload_body("x" * 13)
-      body = body.sub("--fud-boundary--\r\n", "") + upload_body("ignored", field: "other")
+  {false, true}.each do |chunked|
+    it "reuses the connection after a single upload with chunked=#{chunked}" do
+      with_upload_handler do |url|
+        socket = TCPSocket.new("127.0.0.1", URI.parse(url).port.not_nil!)
+        socket.read_timeout = 2.seconds
+        body = upload_body("\x89PNG\r\n\x1a\n\x00\x00\x00\x0d")
+        framing = chunked ? "Transfer-Encoding: chunked" : "Content-Length: #{body.bytesize}"
+        socket << "POST /upload HTTP/1.1\r\nHost: localhost\r\n#{framing}\r\nContent-Type: multipart/form-data; boundary=fud-boundary\r\n\r\n"
+        socket << (chunked ? "#{body.bytesize.to_s(16)}\r\n#{body}\r\n0\r\n\r\n" : body)
+        socket.flush
+        response = HTTP::Client::Response.from_io(socket)
+        response.status_code.should eq(201)
+        response.headers["Connection"]?.should_not eq("close")
 
-      response = HTTP::Client.post("#{url}/upload", headers: upload_headers, body: body)
-      response.status_code.should eq(201)
-      response.headers["Connection"].should eq("close")
-      result = JSON.parse(response.body)
-      result["size"].as_i.should eq(content.bytesize)
-      HTTP::Client.get("#{url}#{result["url"].as_s}").body.should eq(content)
-      Dir.glob(File.join(directory, "files", "**", "*")).count { |path| File.file?(path) }.should eq(1)
-      Dir.children(File.join(directory, "tmp")).should be_empty
+        path = JSON.parse(response.body)["url"].as_s
+        socket << "GET #{path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"
+        socket.flush
+        HTTP::Client::Response.from_io(socket).status_code.should eq(200)
+      ensure
+        socket.try(&.close)
+      end
     end
   end
 
-  it "returns success without reading the remaining file bodies" do
+  it "rejects additional files and fields and removes the first saved file" do
+    with_upload_handler(max_size: 12_i64) do |url, directory|
+      content = "\x89PNG\r\n\x1a\n\x00\x00\x00\x0d"
+      {"file", "other"}.each do |field|
+        body = upload_body(content).sub("--fud-boundary--\r\n", "") + upload_body("ignored", field: field)
+        response = HTTP::Client.post("#{url}/upload", headers: upload_headers, body: body)
+        response.status_code.should eq(400)
+        response.headers["Connection"].should eq("close")
+        JSON.parse(response.body)["error"].as_s.should eq("Invalid multipart upload")
+        Dir.glob(File.join(directory, "files", "**", "*.png")).should be_empty
+        Dir.children(File.join(directory, "tmp")).should be_empty
+      end
+    end
+  end
+
+  it "aborts multipart cleanup without consuming the rest of an oversized file" do
     with_upload_handler do |_, directory|
       content = "\x89PNG\r\n\x1a\n\x00\x00\x00\x0d"
-      body = upload_body(content).sub("--fud-boundary--\r\n", "") + upload_body("x" * (128 * 1024))
+      body = upload_body(content + "x" * (128 * 1024))
       source = IO::Memory.new(body)
       request = HTTP::Request.new("POST", "/upload", headers: upload_headers, body: source)
       output = IO::Memory.new
       context = HTTP::Server::Context.new(request, HTTP::Server::Response.new(output))
-      handler = FUD::UploadHandler.new(directory, url_prefix: "/files", max_size: 1024_i64)
+      handler = FUD::UploadHandler.new(directory, url_prefix: "/files", max_size: 1024_i64, max_request_size: 2048_i64)
 
       handler.call(context)
       context.response.close
 
-      context.response.status_code.should eq(201)
+      context.response.status_code.should eq(413)
       context.response.headers["Connection"].should eq("close")
       source.pos.should be < body.bytesize
-      output.to_s.should contain(%("mime_type":"image/png"))
-      files = Dir.glob(File.join(directory, "files", "**", "*.png"))
-      files.size.should eq(1)
-      File.read(files.first).should eq(content)
+      output.to_s.should contain("Image exceeds 1024 bytes")
+      Dir.glob(File.join(directory, "files", "**", "*.png")).should be_empty
+      Dir.children(File.join(directory, "tmp")).should be_empty
+    end
+  end
+
+  it "rejects an oversized Content-Length without reading the body" do
+    with_upload_handler do |_, directory|
+      source = IO::Memory.new("unread")
+      headers = upload_headers
+      headers["Content-Length"] = "4096"
+      request = HTTP::Request.new("POST", "/upload", headers: headers, body: source)
+      context = HTTP::Server::Context.new(request, HTTP::Server::Response.new(IO::Memory.new))
+      handler = FUD::UploadHandler.new(directory, url_prefix: "/files", max_size: 1024_i64, max_request_size: 2048_i64)
+
+      handler.call(context)
+
+      context.response.status_code.should eq(413)
+      source.pos.should eq(0)
+      Dir.children(File.join(directory, "tmp")).should be_empty
     end
   end
 
@@ -122,7 +171,8 @@ describe FUD::UploadHandler do
       Dir.children(File.join(directory, "tmp")).should be_empty
     end
   end
-  it "removes the first file if its closing boundary is malformed" do
+
+  it "removes the saved file if its closing boundary is malformed" do
     with_upload_handler do |url, directory|
       content = "\x89PNG\r\n\x1a\n\x00\x00\x00\x0d"
       first = upload_body(content)

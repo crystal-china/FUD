@@ -29,6 +29,8 @@ Configure the service through environment variables, read once at startup:
 | `MAX_UPLOAD_SIZE` | `5242880` | Maximum actual file size in bytes |
 | `MAX_REQUEST_SIZE` | file limit + 128 KiB | Maximum entire multipart body, including headers and fields |
 
+The file limit must be positive, and the request limit must exceed the file limit.
+
 The storage root must exist; its fixed `files/` and `tmp/` subdirectories are
 created on startup if missing. Files inside `files/`, including subdirectories,
 are public; `tmp/` is private.
@@ -69,13 +71,21 @@ After editing only its environment file, restart the service.
 - Existing `.gz` copies use the standard library's precompressed-file handling;
   automatic SVG/BMP gzip generation is not implemented yet.
 
-`POST /upload` saves the first multipart field, which must be a file named `file`.
-After saving the first file, it stops parsing and closes the connection after
-responding, without waiting for subsequent files. Already transmitted or buffered
-data cannot be recalled.
-Success returns `201` and JSON with `url`, `size` and `mime_type`.
-Errors return JSON with `error`: `400` for invalid input, `413` for excess bytes,
-`415` for unsupported types, and `405` for unsupported methods.
+Each `POST /upload` request must contain exactly one multipart field named `file`,
+containing the file to upload. Requests containing additional parts are rejected
+with `400` (`{"error":"Invalid multipart upload"}`), and any file saved for that
+request is removed. Clients upload multiple files using separate requests and
+handle each result independently.
+`MAX_UPLOAD_SIZE` limits file bytes; `MAX_REQUEST_SIZE` limits the entire request.
+Oversized `Content-Length` is rejected before reading; chunked requests are bounded
+by actual bytes consumed.
+
+Success returns `201` with `url`, `size` and `mime_type`. Errors return JSON with
+`error`: `400` for invalid input, `413` for excess bytes, `415` for unsupported types,
+and `405` for unsupported methods. Failed requests clean up their saved file and
+abort body reads without draining the remainder. Error responses close the
+connection; successful uploads retain normal keep-alive behavior.
+
 With `PUBLIC_BASE_URL`, `url` is a complete download URL. Without it, `url` is
 a path such as `/files/a/b/c/example.png`. Uploads work in both cases.
 

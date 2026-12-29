@@ -9,13 +9,10 @@ module FUD
       @directory : String,
       *,
       @url_prefix : String,
-      max_size : Int64,
+      @max_size : Int64,
+      @max_request_size : Int64,
       @public_base_url : String? = nil,
-      @max_request_size : Int64 = max_size + DEFAULT_REQUEST_OVERHEAD,
     )
-      @max_size = max_size
-      raise ArgumentError.new("Maximum upload size must be positive") unless @max_size > 0
-      raise ArgumentError.new("Request limit must exceed file limit") unless @max_request_size > @max_size
     end
 
     def call(context : HTTP::Server::Context) : Nil
@@ -35,12 +32,20 @@ module FUD
         end
 
         body = context.request.body || raise ArgumentError.new("Missing request body")
-        context.request.body = LimitedBody.new(body, @max_request_size)
+
+        limited_body = LimitedBody.new(body, @max_request_size)
+        context.request.body = limited_body
         HTTP::FormData.parse(context.request) do |part|
-          raise ArgumentError.new("Expected one file field") unless part.name == "file" && part.filename
+          raise ArgumentError.new("Expected one file field") unless part.name == "file" && part.filename && upload.nil?
+          
           upload = SavedFile.from_io(part.body, directory: @directory, max_size: @max_size)
-          break
+        rescue ex
+          # 阻止标准库 ensure 在上传失败后继续读取请求体，并保留原异常。
+          limited_body.abort(ex)
+          raise ex
         end
+
+        limited_body.skip_to_end
 
         saved = upload || raise ArgumentError.new("Missing file field")
         relative = Path[saved.path].relative_to(Path[@directory] / "files").to_s
@@ -48,7 +53,6 @@ module FUD
         accepted = true
         context.response.status_code = 201
         context.response.content_type = "application/json"
-        context.response.headers["Connection"] = "close"
         {url: "#{@public_base_url}#{@url_prefix}/#{URI.encode_path(relative)}", size: saved.size, mime_type: saved.mime_type}.to_json(context.response)
       rescue ex : SavedFile::TooLargeError
         error(context, 413, ex.message.to_s)

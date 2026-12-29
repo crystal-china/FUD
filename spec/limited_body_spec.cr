@@ -3,6 +3,7 @@ require "./spec_helper"
 private class LimitedBodySource < IO
   getter reads = 0
   getter skips = 0
+  getter peeks = 0
 
   def initialize(@source : IO, @peekable : Bool = true)
   end
@@ -13,6 +14,7 @@ private class LimitedBodySource < IO
   end
 
   def peek : Bytes?
+    @peeks += 1
     @source.peek if @peekable
   end
 
@@ -27,6 +29,32 @@ private class LimitedBodySource < IO
 end
 
 describe FUD::LimitedBody do
+  it "rejects negative skips and ignores zero without consuming data or budget" do
+    source = LimitedBodySource.new(IO::Memory.new("abc"))
+    limited = FUD::LimitedBody.new(source, 3_i64)
+
+    expect_raises(ArgumentError, "Negative skip count") { limited.skip(-1) }
+    limited.skip(0)
+    source.skips.should eq(0)
+    source.reads.should eq(0)
+    limited.gets_to_end.should eq("abc")
+  end
+
+  it "preserves the first abort error without accessing the underlying IO" do
+    source = LimitedBodySource.new(IO::Memory.new("unread"))
+    limited = FUD::LimitedBody.new(source, 10_i64)
+    error = ArgumentError.new("Invalid file field")
+    limited.abort(error)
+    limited.abort(FUD::SavedFile::TooLargeError.new("Another failure"))
+
+    expect_raises(ArgumentError) { limited.read(Bytes.new(1)) }.same?(error).should be_true
+    expect_raises(ArgumentError) { limited.peek }.same?(error).should be_true
+    expect_raises(ArgumentError) { limited.skip(1) }.same?(error).should be_true
+    source.reads.should eq(0)
+    source.peeks.should eq(0)
+    source.skips.should eq(0)
+  end
+
   it "counts mixed reads and skips but not repeated peeks" do
     source = IO::Memory.new("0123456789extra")
     limited = FUD::LimitedBody.new(source, 10_i64)
