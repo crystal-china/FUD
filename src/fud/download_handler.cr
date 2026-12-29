@@ -28,8 +28,16 @@ module FUD
       # 绕过不读取文件主体的 serve_file_full 实现。
       if context.request.method == "HEAD"
         context.request.headers.delete("Range")
-      end
+      elsif context.request.headers.has_key?("Range")
+        if validator = context.request.headers["If-Range"]?
+          # 日期完全匹配才继续范围下载；标准库只生成弱 ETag，不能用于 If-Range。
+          date = HTTP.parse_time(validator)
 
+          unless date && file_info.modification_time.to_unix == date.to_unix
+            context.request.headers.delete("Range")
+          end
+        end
+      end
       super
     end
 

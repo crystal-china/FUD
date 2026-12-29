@@ -61,6 +61,32 @@ describe FUD do
     end
   end
 
+  it "returns a range only when the If-Range date matches the file" do
+    with_fud do |url|
+      path = "#{url}/files/sample.png"
+      first = HTTP::Client.head(path)
+      fresh = HTTP::Headers{"Range" => "bytes=1-3", "If-Range" => first.headers["Last-Modified"]}
+      response = HTTP::Client.get(path, headers: fresh)
+
+      response.status_code.should eq(206)
+      response.body.should eq("PNG")
+
+      {
+        "Thu, 01 Jan 1970 00:00:00 GMT",
+        "Fri, 01 Jan 2100 00:00:00 GMT",
+        first.headers["ETag"],
+        %q("unknown-version"),
+        "invalid-date",
+      }.each do |validator|
+        headers = HTTP::Headers{"Range" => "bytes=1-3", "If-Range" => validator}
+        response = HTTP::Client.get(path, headers: headers)
+
+        response.status_code.should eq(200)
+        response.body.should eq("\x89PNG\r\n\x1a\n")
+      end
+    end
+  end
+
   it "serves public files without restricting filenames or subdirectories" do
     with_fud do |url, directory|
       nested_directory = File.join(directory, "files", "nested")
