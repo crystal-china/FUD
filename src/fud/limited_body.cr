@@ -5,7 +5,7 @@ module FUD
     @error : Exception?
 
     def initialize(@source : IO, @remaining : Int64, *, timeout : Time::Span = DEFAULT_UPLOAD_TIMEOUT)
-      @deadline = Time.monotonic + timeout
+      @deadline = Time.instant + timeout
     end
 
     def abort(error : Exception) : Nil
@@ -53,7 +53,7 @@ module FUD
       end
 
       raise SavedFile::TooLargeError.new("Upload request is too large") if @remaining < 0
-      raise IO::TimeoutError.new("Upload deadline exceeded") if Time.monotonic >= @deadline
+      raise IO::TimeoutError.new("Upload deadline exceeded") if Time.instant >= @deadline
     end
   end
 end
