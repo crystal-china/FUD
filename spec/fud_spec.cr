@@ -183,6 +183,39 @@ describe FUD do
     end
   end
 
+  it "normalizes configured URL prefixes before matching download paths" do
+    {
+      {"files", "/files"},
+      {" /files/ ", "/files"},
+      {"/images/files", "/images/files"},
+      {"/images/../files", "/files"},
+      {"/images//files", "/images/files"},
+      {"/images/./files", "/images/files"},
+      {" ", "/files"},
+      {"/", "/files"},
+    }.each do |configured, expected|
+      with_fud(url_prefix: configured) do |url|
+        response = HTTP::Client.get("#{url}#{expected}/sample.png")
+
+        response.status_code.should eq(200)
+        response.body.should eq("\x89PNG\r\n\x1a\n")
+      end
+    end
+  end
+
+  it "rejects configured URL prefixes that resolve to root" do
+    directory = File.tempname("fud-prefix")
+    Dir.mkdir(directory)
+
+    {"/images/..", ".", "../.."}.each do |prefix|
+      expect_raises(ArgumentError, "URL prefix must not resolve to root") do
+        FUD.server(directory, url_prefix: prefix)
+      end
+    end
+  ensure
+    Dir.delete(directory) if directory && Dir.exists?(directory)
+  end
+
   it "rejects a nonexistent storage directory" do
     expect_raises(ArgumentError, "Storage directory does not exist") do
       FUD.server(File.tempname("fud-missing"))

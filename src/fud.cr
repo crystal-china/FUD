@@ -35,8 +35,12 @@ module FUD
     end
 
     prefix = url_prefix.strip.strip('/')
-    url_prefix = prefix.empty? ? DEFAULT_URL_PREFIX : "/#{prefix}"
+    url_prefix = Path.posix(prefix.empty? ? DEFAULT_URL_PREFIX : "/#{prefix}").expand("/").to_s
     public_base_url = public_base_url.try(&.strip.rstrip('/'))
+
+    if url_prefix == "/"
+      raise ArgumentError.new("URL prefix must not resolve to root")
+    end
 
     {"files", "tmp"}.each do |name|
       Dir.mkdir_p(File.join(directory, name))
