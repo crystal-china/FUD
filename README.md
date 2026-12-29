@@ -29,6 +29,8 @@ Configure the service through environment variables, read once at startup:
 | `MAX_UPLOAD_SIZE` | `5242880` | Maximum actual file size in bytes |
 | `MAX_REQUEST_SIZE` | file limit + 128 KiB | Maximum entire multipart body, including headers and fields |
 | `MAX_UPLOADS` | `16` | Concurrent uploads; excess requests receive `503` without queuing |
+| `READ_TIMEOUT` | `30` | Socket read inactivity timeout, seconds |
+| `WRITE_TIMEOUT` | `30` | Socket write inactivity timeout, seconds |
 | `UPLOAD_TIMEOUT` | `60` | Total upload read deadline, seconds |
 
 The file limit must be positive, and the request limit must exceed the file limit.
@@ -103,7 +105,8 @@ reverse proxy; publicly forward only downloads and the authorized upload route.
 Upload and download share a listener; no extra container port is required.
 The public base URL is never inferred from the request Host header.
 The upload deadline is checked before and after body IO operations, including
-`peek` and `skip`. It does not interrupt an already blocked underlying IO operation.
+`peek` and `skip`. `READ_TIMEOUT` limits socket read inactivity. These checks do
+not provide hard real-time cancellation of an ongoing IO operation.
 
 ## Saving Uploads
 

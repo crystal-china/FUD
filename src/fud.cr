@@ -5,6 +5,7 @@ require "./fud/image_type"
 require "./fud/saved_file"
 require "./fud/limited_body"
 require "./fud/upload_handler"
+require "./fud/server"
 
 module FUD
   DEFAULT_STORAGE_DIR      = "./data"
@@ -13,6 +14,8 @@ module FUD
   DEFAULT_REQUEST_OVERHEAD = 128_i64 * 1024
   DEFAULT_MAX_UPLOADS      = 16
   DEFAULT_UPLOAD_TIMEOUT   = 60.seconds
+  DEFAULT_READ_TIMEOUT     = 30.seconds
+  DEFAULT_WRITE_TIMEOUT    = 30.seconds
 
   def self.server(
     directory : String,
@@ -23,7 +26,9 @@ module FUD
     max_request_size : Int64? = nil,
     max_uploads : Int32 = DEFAULT_MAX_UPLOADS,
     upload_timeout : Time::Span = DEFAULT_UPLOAD_TIMEOUT,
-  ) : HTTP::Server
+    read_timeout : Time::Span = DEFAULT_READ_TIMEOUT,
+    write_timeout : Time::Span = DEFAULT_WRITE_TIMEOUT,
+  ) : Server
     unless Dir.exists?(directory)
       raise ArgumentError.new("Storage directory does not exist: #{directory}")
     end
@@ -54,6 +59,10 @@ module FUD
       url_prefix: url_prefix
     )
 
-    HTTP::Server.new(handlers)
+    Server.new(
+      handlers,
+      read_timeout: read_timeout,
+      write_timeout: write_timeout
+    )
   end
 end

@@ -6,6 +6,8 @@ max_upload_size = ENV.fetch("MAX_UPLOAD_SIZE", FUD::DEFAULT_MAX_UPLOAD_SIZE.to_s
 max_request_size = ENV["MAX_REQUEST_SIZE"]?.try(&.to_i64)
 max_uploads = ENV.fetch("MAX_UPLOADS", FUD::DEFAULT_MAX_UPLOADS.to_s).to_i
 upload_timeout = ENV["UPLOAD_TIMEOUT"]?.try(&.to_i.seconds) || FUD::DEFAULT_UPLOAD_TIMEOUT
+read_timeout = ENV["READ_TIMEOUT"]?.try(&.to_i.seconds) || FUD::DEFAULT_READ_TIMEOUT
+write_timeout = ENV["WRITE_TIMEOUT"]?.try(&.to_i.seconds) || FUD::DEFAULT_WRITE_TIMEOUT
 
 server = FUD.server(
   directory,
@@ -15,6 +17,8 @@ server = FUD.server(
   max_request_size: max_request_size,
   max_uploads: max_uploads,
   upload_timeout: upload_timeout,
+  read_timeout: read_timeout,
+  write_timeout: write_timeout,
 )
 
 address = server.bind_tcp(
