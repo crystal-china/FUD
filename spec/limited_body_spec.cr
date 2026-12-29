@@ -29,6 +29,20 @@ private class LimitedBodySource < IO
 end
 
 describe FUD::LimitedBody do
+  it "checks the deadline on read, peek and skip without accessing the source" do
+    source = LimitedBodySource.new(IO::Memory.new("unread"))
+    limited = FUD::LimitedBody.new(source, 10_i64, timeout: Time::Span.zero)
+    expect_raises(IO::TimeoutError) { limited.read(Bytes.new(1)) }
+    expect_raises(IO::TimeoutError) { limited.peek }
+    expect_raises(IO::TimeoutError) { limited.skip(1) }
+    error = ArgumentError.new("Original failure")
+    limited.abort(error)
+    expect_raises(ArgumentError) { limited.peek }.same?(error).should be_true
+    source.reads.should eq(0)
+    source.peeks.should eq(0)
+    source.skips.should eq(0)
+  end
+
   it "rejects negative skips and ignores zero without consuming data or budget" do
     source = LimitedBodySource.new(IO::Memory.new("abc"))
     limited = FUD::LimitedBody.new(source, 3_i64)

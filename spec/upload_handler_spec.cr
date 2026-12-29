@@ -95,6 +95,11 @@ describe FUD::UploadHandler do
         FUD::UploadHandler.new(".", url_prefix: "/files", max_size: 1024_i64, max_request_size: size)
       end
     end
+    {Time::Span.zero, -1.second}.each do |timeout|
+      expect_raises(ArgumentError, "Upload timeout must be positive") do
+        FUD::UploadHandler.new(".", url_prefix: "/files", max_size: 1024_i64, max_request_size: 2048_i64, upload_timeout: timeout)
+      end
+    end
   end
 
   it "rejects nonpositive concurrency when the upload handler is constructed directly" do
@@ -254,6 +259,13 @@ describe FUD::UploadHandler do
     source.pos.should eq(11)
     expect_raises(FUD::SavedFile::TooLargeError) { limited.gets_to_end }
     source.pos.should eq(11)
+  end
+
+  it "stops reading after the total upload deadline" do
+    source = IO::Memory.new("body")
+    limited = FUD::LimitedBody.new(source, 100_i64, timeout: Time::Span.zero)
+    expect_raises(IO::TimeoutError) { limited.gets_to_end }
+    source.pos.should eq(0)
   end
 
   it "rejects oversized chunked requests and excessive multipart headers" do

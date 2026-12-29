@@ -5,6 +5,7 @@ url_prefix = ENV.fetch("URL_PREFIX", FUD::DEFAULT_URL_PREFIX)
 max_upload_size = ENV.fetch("MAX_UPLOAD_SIZE", FUD::DEFAULT_MAX_UPLOAD_SIZE.to_s).to_i64
 max_request_size = ENV["MAX_REQUEST_SIZE"]?.try(&.to_i64)
 max_uploads = ENV.fetch("MAX_UPLOADS", FUD::DEFAULT_MAX_UPLOADS.to_s).to_i
+upload_timeout = ENV["UPLOAD_TIMEOUT"]?.try(&.to_i.seconds) || FUD::DEFAULT_UPLOAD_TIMEOUT
 
 server = FUD.server(
   directory,
@@ -13,6 +14,7 @@ server = FUD.server(
   max_upload_size: max_upload_size,
   max_request_size: max_request_size,
   max_uploads: max_uploads,
+  upload_timeout: upload_timeout,
 )
 
 address = server.bind_tcp(

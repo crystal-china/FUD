@@ -4,7 +4,8 @@ module FUD
   class LimitedBody < IO
     @error : Exception?
 
-    def initialize(@source : IO, @remaining : Int64)
+    def initialize(@source : IO, @remaining : Int64, *, timeout : Time::Span = DEFAULT_UPLOAD_TIMEOUT)
+      @deadline = Time.monotonic + timeout
     end
 
     def abort(error : Exception) : Nil
@@ -23,7 +24,9 @@ module FUD
 
     def peek : Bytes?
       check_readable!
-      bytes = @source.peek || return nil
+      bytes = @source.peek
+      check_readable!
+      return nil unless bytes
       bytes[0, Math.min(bytes.size.to_i64, @remaining + 1).to_i]
     end
 
@@ -50,6 +53,7 @@ module FUD
       end
 
       raise SavedFile::TooLargeError.new("Upload request is too large") if @remaining < 0
+      raise IO::TimeoutError.new("Upload deadline exceeded") if Time.monotonic >= @deadline
     end
   end
 end

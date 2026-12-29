@@ -12,6 +12,7 @@ module FUD
   DEFAULT_MAX_UPLOAD_SIZE  = 5_i64 * 1024 * 1024
   DEFAULT_REQUEST_OVERHEAD = 128_i64 * 1024
   DEFAULT_MAX_UPLOADS      = 16
+  DEFAULT_UPLOAD_TIMEOUT   = 60.seconds
 
   def self.server(
     directory : String,
@@ -21,13 +22,13 @@ module FUD
     max_upload_size : Int64 = DEFAULT_MAX_UPLOAD_SIZE,
     max_request_size : Int64? = nil,
     max_uploads : Int32 = DEFAULT_MAX_UPLOADS,
+    upload_timeout : Time::Span = DEFAULT_UPLOAD_TIMEOUT,
   ) : HTTP::Server
     unless Dir.exists?(directory)
       raise ArgumentError.new("Storage directory does not exist: #{directory}")
     end
 
     max_request_size ||= max_upload_size + DEFAULT_REQUEST_OVERHEAD
-
 
     prefix = url_prefix.strip.strip('/')
     url_prefix = prefix.empty? ? DEFAULT_URL_PREFIX : "/#{prefix}"
@@ -45,6 +46,7 @@ module FUD
       max_size: max_upload_size,
       max_request_size: max_request_size,
       max_uploads: max_uploads,
+      upload_timeout: upload_timeout,
     )
 
     handlers << DownloadHandler.new(

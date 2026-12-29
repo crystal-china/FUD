@@ -13,12 +13,15 @@ module FUD
       @max_request_size : Int64,
       @public_base_url : String? = nil,
       max_uploads : Int32 = DEFAULT_MAX_UPLOADS,
+      @upload_timeout : Time::Span = DEFAULT_UPLOAD_TIMEOUT,
     )
       raise ArgumentError.new("Maximum upload size must be positive") if @max_size <= 0
 
       raise ArgumentError.new("Request limit must exceed file limit") if @max_request_size <= @max_size
 
       raise ArgumentError.new("MAX_UPLOADS must be positive") if max_uploads <= 0
+
+      raise ArgumentError.new("Upload timeout must be positive") if @upload_timeout <= Time::Span.zero
 
       @slots = Channel(Nil).new(max_uploads)
       max_uploads.times { @slots.send(nil) }
@@ -56,11 +59,11 @@ module FUD
 
         body = context.request.body || raise ArgumentError.new("Missing request body")
 
-        limited_body = LimitedBody.new(body, @max_request_size)
+        limited_body = LimitedBody.new(body, @max_request_size, timeout: @upload_timeout)
         context.request.body = limited_body
         HTTP::FormData.parse(context.request) do |part|
           raise ArgumentError.new("Expected one file field") unless part.name == "file" && part.filename && upload.nil?
-          
+
           upload = SavedFile.from_io(part.body, directory: @directory, max_size: @max_size)
         rescue ex
           # 阻止标准库 ensure 在上传失败后继续读取请求体，并保留原异常。
@@ -81,6 +84,8 @@ module FUD
         error(context, 413, ex.message.to_s)
       rescue ex : SavedFile::UnsupportedTypeError
         error(context, 415, ex.message.to_s)
+      rescue ex : IO::TimeoutError
+        error(context, 408, "Upload timed out")
       rescue ex : ArgumentError | IO::EOFError | HTTP::FormData::Error | MIME::Multipart::Error
         error(context, 400, "Invalid multipart upload")
       ensure

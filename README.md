@@ -29,6 +29,7 @@ Configure the service through environment variables, read once at startup:
 | `MAX_UPLOAD_SIZE` | `5242880` | Maximum actual file size in bytes |
 | `MAX_REQUEST_SIZE` | file limit + 128 KiB | Maximum entire multipart body, including headers and fields |
 | `MAX_UPLOADS` | `16` | Concurrent uploads; excess requests receive `503` without queuing |
+| `UPLOAD_TIMEOUT` | `60` | Total upload read deadline, seconds |
 
 The file limit must be positive, and the request limit must exceed the file limit.
 
@@ -82,7 +83,8 @@ Oversized `Content-Length` is rejected before reading; chunked requests are boun
 by actual bytes consumed.
 
 Success returns `201` with `url`, `size` and `mime_type`. Errors return JSON with
-`error`: `400` for invalid input, `413` for excess bytes, `415` for unsupported types,
+`error`: `400` for invalid input, `408` for upload timeouts, `413` for excess bytes,
+`415` for unsupported types,
 `405` for unsupported methods, and `503` when all upload slots are occupied
 (with `Retry-After: 1`). Failed requests clean up their saved file and
 abort body reads without draining the remainder. Error responses close the
@@ -100,6 +102,8 @@ Uploads are unauthenticated. Keep the listener private when using an authenticat
 reverse proxy; publicly forward only downloads and the authorized upload route.
 Upload and download share a listener; no extra container port is required.
 The public base URL is never inferred from the request Host header.
+The upload deadline is checked before and after body IO operations, including
+`peek` and `skip`. It does not interrupt an already blocked underlying IO operation.
 
 ## Saving Uploads
 
