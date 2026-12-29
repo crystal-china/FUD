@@ -49,11 +49,60 @@ module FUD
     end
 
     private def serve_file_full(context, file, file_info)
-      if context.request.method == "HEAD"
-        context.response.status_code = 200
-        context.response.content_length = file_info.size
+      context.response.status_code = 200
+      context.response.content_length = file_info.size
+
+      return if context.request.method == "HEAD"
+
+      copy_file(
+        context,
+        file,
+        file_info.size,
+      )
+    end
+
+    private def serve_file_range(context, file, range_header, file_info)
+      header = range_header.lchop?("bytes=")
+      ranges = header.try do |value|
+        parse_ranges(
+          value,
+          file_info.size,
+        )
+      end
+
+      # 范围仍由标准库解析；有效的单范围也按声明长度发送和校验。
+      if ranges && ranges.size == 1 && (range = ranges.first).begin < file_info.size
+        finish = Math.min(
+          range.end,
+          file_info.size - 1,
+        )
+        size = finish - range.begin + 1
+        context.response.status_code = 206
+        context.response.content_length = size
+        context.response.headers["Content-Range"] = "bytes #{range.begin}-#{finish}/#{file_info.size}"
+
+        file.seek(range.begin)
+        copy_file(
+          context,
+          file,
+          size,
+        )
       else
         super
+      end
+    end
+
+    private def copy_file(context, file, size)
+      copied = IO.copy(
+        file,
+        context.response,
+        size,
+      )
+
+      # 文件提前结束时终止连接，避免下一个响应混入尚未发完的文件。
+      if copied < size
+        # 普通 EOF 异常让标准库退出请求循环；ClientError 仍可能继续复用连接。
+        raise IO::EOFError.new("Download file ended before the declared length")
       end
     end
   end
