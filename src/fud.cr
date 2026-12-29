@@ -18,11 +18,17 @@ module FUD
     url_prefix : String = DEFAULT_URL_PREFIX,
     public_base_url : String? = nil,
     max_upload_size : Int64 = DEFAULT_MAX_UPLOAD_SIZE,
-    max_request_size : Int64 = max_upload_size + DEFAULT_REQUEST_OVERHEAD,
+    max_request_size : Int64? = nil,
   ) : HTTP::Server
     unless Dir.exists?(directory)
       raise ArgumentError.new("Storage directory does not exist: #{directory}")
     end
+
+    raise ArgumentError.new("Maximum upload size must be positive") if max_upload_size <= 0
+
+    max_request_size ||= max_upload_size + DEFAULT_REQUEST_OVERHEAD
+
+    raise ArgumentError.new("Request limit must exceed file limit") unless max_request_size > max_upload_size
 
     prefix = url_prefix.strip.strip('/')
     url_prefix = prefix.empty? ? DEFAULT_URL_PREFIX : "/#{prefix}"
