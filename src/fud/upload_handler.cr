@@ -87,6 +87,8 @@ module FUD
         raise IO::EOFError.new("Incomplete request body")
       end
 
+      limited_body.finish!
+
       saved = upload || raise ArgumentError.new("Missing file field")
       accepted = true
 

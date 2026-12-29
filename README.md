@@ -110,9 +110,14 @@ Uploads are unauthenticated. Keep the listener private when using an authenticat
 reverse proxy; publicly forward only downloads and the authorized upload route.
 Upload and download share a listener; no extra container port is required.
 The public base URL is never inferred from the request Host header.
-The upload deadline is checked before and after body IO operations, including
-`peek` and `skip`. `READ_TIMEOUT` limits socket read inactivity. These checks do
-not provide hard real-time cancellation of an ongoing IO operation.
+The upload deadline is checked before and after reads and potentially blocking
+`peek`/`skip` operations. Operations within a previously peeked HTTP body buffer
+sample the clock every 256 checkpoints; abort errors and byte limits are checked
+every time. A final deadline check runs before accepting an upload.
+The buffered fast path assumes the standard HTTP body stack and exclusive body
+consumption; other source types retain per-operation deadline checks.
+`READ_TIMEOUT` limits socket read inactivity. Neither check can interrupt an
+ongoing body IO operation, including a slowly supplied chunk header.
 
 The default cache policy revalidates files. For a volume containing only immutable
 uploads, use `CACHE_CONTROL='public, max-age=31536000, immutable'`. Previously cached

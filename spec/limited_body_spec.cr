@@ -28,7 +28,138 @@ private class LimitedBodySource < IO
   end
 end
 
+private class DelayedLimitedBodySource < IO::Memory
+  def read(slice : Bytes) : Int32
+    sleep 20.milliseconds
+    super
+  end
+
+  def peek : Bytes?
+    sleep 20.milliseconds
+    super
+  end
+
+  def skip(count : Int) : Nil
+    sleep 20.milliseconds
+    super
+  end
+end
+
 describe FUD::LimitedBody do
+  it "forces the deadline check before accepting a completed buffered upload" do
+    source = HTTP::FixedLengthContent.new(IO::Memory.new("abc"), 3)
+    limited = FUD::LimitedBody.new(source, 3_i64, timeout: 10.milliseconds)
+    limited.peek
+    sleep 20.milliseconds
+
+    expect_raises(IO::TimeoutError) { limited.finish! }
+  end
+
+  it "preserves the original abort without touching a previously peeked HTTP body" do
+    source = LimitedBodySource.new(IO::Memory.new("abcdef"))
+    limited = FUD::LimitedBody.new(HTTP::FixedLengthContent.new(source, 6), 6_i64)
+    limited.peek
+    calls = {source.reads, source.peeks, source.skips}
+    original = ArgumentError.new("First abort")
+    limited.abort(original)
+    limited.abort(IO::Error.new("Later abort"))
+
+    expect_raises(ArgumentError) { limited.read(Bytes.new(1)) }.same?(original).should be_true
+    expect_raises(ArgumentError) { limited.peek }.same?(original).should be_true
+    expect_raises(ArgumentError) { limited.skip(1) }.same?(original).should be_true
+    expect_raises(ArgumentError) { limited.finish! }.same?(original).should be_true
+    {source.reads, source.peeks, source.skips}.should eq(calls)
+  end
+
+  it "enforces the byte limit immediately on the buffered HTTP body path" do
+    source = IO::Memory.new("0123456789extra")
+    limited = FUD::LimitedBody.new(HTTP::FixedLengthContent.new(source, 15), 10_i64)
+    limited.peek.not_nil!.size.should eq(11)
+    limited.skip(10)
+
+    expect_raises(FUD::SavedFile::TooLargeError) { limited.skip(1) }
+    source.pos.should eq(11)
+    expect_raises(FUD::SavedFile::TooLargeError) { limited.peek }
+    expect_raises(FUD::SavedFile::TooLargeError) { limited.finish! }
+    source.pos.should eq(11)
+  end
+
+  it "checks every read and every operation that needs more than the peeked buffer" do
+    {"read", "peek", "skip", "read_then_peek"}.each do |operation|
+      source = IO::Memory.new("ab")
+      limited = FUD::LimitedBody.new(
+        HTTP::FixedLengthContent.new(source, 10),
+        10_i64,
+        timeout: 10.milliseconds,
+      )
+      limited.peek
+
+      if operation == "peek"
+        limited.skip(2)
+      elsif operation == "read_then_peek"
+        limited.read(Bytes.new(1))
+      end
+
+      position = source.pos
+      sleep 20.milliseconds
+
+      expect_raises(IO::TimeoutError) do
+        case operation
+        when "read" then limited.read(Bytes.new(1))
+        when "peek", "read_then_peek" then limited.peek
+        when "skip" then limited.skip(3)
+        end
+      end
+
+      source.pos.should eq(position)
+    end
+  end
+
+  it "still checks the deadline periodically while only inspecting buffered bytes" do
+    source = HTTP::FixedLengthContent.new(IO::Memory.new("a" * 512), 512)
+    limited = FUD::LimitedBody.new(source, 512_i64, timeout: 10.milliseconds)
+    limited.peek
+    sleep 20.milliseconds
+
+    expect_raises(IO::TimeoutError) do
+      128.times { limited.peek }
+    end
+  end
+
+  it "checks the deadline before starting the next chunk after consuming a peeked chunk" do
+    source = IO::Memory.new("1\r\na\r\n1\r\nb\r\n0\r\n\r\n")
+    limited = FUD::LimitedBody.new(
+      HTTP::ChunkedContent.new(source),
+      10_i64,
+      timeout: 10.milliseconds,
+    )
+    String.new(limited.peek.not_nil!).should eq("a")
+    limited.skip(1)
+    position = source.pos
+    sleep 20.milliseconds
+
+    expect_raises(IO::TimeoutError) { limited.peek }
+    source.pos.should eq(position)
+  end
+
+  it "retains post-operation deadline checks for unknown potentially blocking IO" do
+    {"read", "peek", "skip"}.each do |operation|
+      limited = FUD::LimitedBody.new(
+        DelayedLimitedBodySource.new("abc"),
+        3_i64,
+        timeout: 10.milliseconds,
+      )
+
+      expect_raises(IO::TimeoutError) do
+        case operation
+        when "read" then limited.read(Bytes.new(1))
+        when "peek" then limited.peek
+        when "skip" then limited.skip(1)
+        end
+      end
+    end
+  end
+
   it "checks the deadline on read, peek and skip without accessing the source" do
     source = LimitedBodySource.new(IO::Memory.new("unread"))
     limited = FUD::LimitedBody.new(source, 10_i64, timeout: Time::Span.zero)
