@@ -28,23 +28,34 @@ describe FUD do
 
   it "supports byte range downloads" do
     with_fud do |url|
-      headers = HTTP::Headers{"Range" => "bytes=1-3"}
-      response = HTTP::Client.get("#{url}/files/sample.png", headers: headers)
+      {
+        {"bytes=1-3", "PNG", "bytes 1-3/8"},
+        {"bytes=4-", "\r\n\x1a\n", "bytes 4-7/8"},
+        {"bytes=-3", "\n\x1a\n", "bytes 5-7/8"},
+      }.each do |range, body, content_range|
+        response = HTTP::Client.get(
+          "#{url}/files/sample.png",
+          headers: HTTP::Headers{"Range" => range},
+        )
 
-      response.status_code.should eq(206)
-      response.body.should eq("PNG")
-      response.headers["Content-Range"].should eq("bytes 1-3/8")
+        response.status_code.should eq(206)
+        response.body.should eq(body)
+        response.headers["Content-Range"].should eq(content_range)
+      end
     end
   end
 
   it "keeps conditional downloads working" do
     with_fud do |url|
       first_response = HTTP::Client.get("#{url}/files/sample.png")
-      headers = HTTP::Headers{"If-None-Match" => first_response.headers["ETag"]}
-      response = HTTP::Client.get("#{url}/files/sample.png", headers: headers)
+      {nil, "bytes=0-0,2-2"}.each do |range|
+        headers = HTTP::Headers{"If-None-Match" => first_response.headers["ETag"]}
+        headers["Range"] = range if range
+        response = HTTP::Client.get("#{url}/files/sample.png", headers: headers)
 
-      response.status_code.should eq(304)
-      response.body.should be_empty
+        response.status_code.should eq(304)
+        response.body.should be_empty
+      end
     end
   end
 
@@ -83,6 +94,28 @@ describe FUD do
 
         response.status_code.should eq(200)
         response.body.should eq("\x89PNG\r\n\x1a\n")
+      end
+    end
+  end
+
+  it "ignores multiple ranges and returns the complete file" do
+    with_fud do |url|
+      {
+        "bytes=0-0,2-2",
+        "bytes=" + (["0-0"] * 9).join(','),
+        "bytes=99-,100-",
+        "bytes=0-0,99-",
+      }.each do |range|
+        response = HTTP::Client.get(
+          "#{url}/files/sample.png",
+          headers: HTTP::Headers{"Range" => range},
+        )
+
+        response.status_code.should eq(200)
+        response.body.should eq("\x89PNG\r\n\x1a\n")
+        response.headers["Content-Length"].should eq("8")
+        response.headers["Content-Type"].should eq("image/png")
+        response.headers["Content-Range"]?.should be_nil
       end
     end
   end

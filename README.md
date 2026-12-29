@@ -67,6 +67,8 @@ After editing only its environment file, restart the service.
 ## API
 
 - `GET <URL_PREFIX>/<path>` downloads a file; `HEAD` returns its headers without a body.
+- Single byte ranges are supported. Multiple ranges are ignored and use a normal
+  full-file response; conditional requests can still return `304`.
 - Missing files, directories and unknown routes return `404`.
 - Filenames are handled by the standard library, without custom character or
   length restrictions. Subdirectories, URL-encoded names and hidden files inside

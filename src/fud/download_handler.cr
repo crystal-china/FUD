@@ -28,8 +28,14 @@ module FUD
       # 绕过不读取文件主体的 serve_file_full 实现。
       if context.request.method == "HEAD"
         context.request.headers.delete("Range")
-      elsif context.request.headers.has_key?("Range")
-        if validator = context.request.headers["If-Range"]?
+      elsif range = context.request.headers["Range"]?
+        # 多个范围统一按普通请求处理，避免组装多个文件片段。
+        if range.includes?(',')
+          context.request.headers.delete("Range")
+        elsif validator = context.request.headers["If-Range"]?
+          # 示例：从第 1000 字节开始，发送到文件末尾，时间匹配，继续下载，否则重新下载。
+          # Range: bytes=1000-
+          # If-Range: Tue, 29 Dec 2026 10:00:00 GMT
           # 日期完全匹配才继续范围下载；标准库只生成弱 ETag，不能用于 If-Range。
           date = HTTP.parse_time(validator)
 
@@ -38,6 +44,7 @@ module FUD
           end
         end
       end
+
       super
     end
 
