@@ -49,48 +49,71 @@ module FUD
     end
 
     private def receive_upload(context) : Nil
+      # 接收并验证上传。
+      saved = receive_file(context)
+
+      return unless saved
+
+      # 成功响应在上传接收的异常捕获范围之外，写入失败不再转换为上传错误。
+      relative = Path[saved.path].relative_to(Path[@directory] / "files").to_s
+
+      context.response.status_code = 201
+      context.response.content_type = "application/json"
+      {url: "#{@public_base_url}#{@url_prefix}/#{URI.encode_path(relative)}", size: saved.size, mime_type: saved.mime_type}.to_json(context.response)
+    end
+
+    private def receive_file(context) : SavedFile?
       upload = nil.as(SavedFile?)
       accepted = false
 
-      begin
-        if (length = context.request.content_length) && length > @max_request_size
-          return error(context, 413, "Upload request is too large")
-        end
+      if (length = context.request.content_length) && length > @max_request_size
 
-        body = context.request.body || raise ArgumentError.new("Missing request body")
+        return error(context, 413, "Upload request is too large")
 
-        limited_body = LimitedBody.new(body, @max_request_size, timeout: @upload_timeout)
-        context.request.body = limited_body
-        HTTP::FormData.parse(context.request) do |part|
-          raise ArgumentError.new("Expected one file field") unless part.name == "file" && part.filename && upload.nil?
-
-          upload = SavedFile.from_io(part.body, directory: @directory, max_size: @max_size)
-        rescue ex
-          # 阻止标准库 ensure 在上传失败后继续读取请求体，并保留原异常。
-          limited_body.abort(ex)
-          raise ex
-        end
-
-        limited_body.skip_to_end
-
-        saved = upload || raise ArgumentError.new("Missing file field")
-        relative = Path[saved.path].relative_to(Path[@directory] / "files").to_s
-
-        accepted = true
-        context.response.status_code = 201
-        context.response.content_type = "application/json"
-        {url: "#{@public_base_url}#{@url_prefix}/#{URI.encode_path(relative)}", size: saved.size, mime_type: saved.mime_type}.to_json(context.response)
-      rescue ex : SavedFile::TooLargeError
-        error(context, 413, ex.message.to_s)
-      rescue ex : SavedFile::UnsupportedTypeError
-        error(context, 415, ex.message.to_s)
-      rescue ex : IO::TimeoutError
-        error(context, 408, "Upload timed out")
-      rescue ex : ArgumentError | IO::EOFError | HTTP::FormData::Error | MIME::Multipart::Error
-        error(context, 400, "Invalid multipart upload")
-      ensure
-        File.delete?(upload.path) if upload && !accepted
       end
+
+      body = context.request.body || raise ArgumentError.new("Missing request body")
+
+      limited_body = LimitedBody.new(body, @max_request_size, timeout: @upload_timeout)
+      context.request.body = limited_body
+
+      HTTP::FormData.parse(context.request) do |part|
+
+        raise ArgumentError.new("Expected one file field") unless part.name == "file" && part.filename && upload.nil?
+
+        upload = SavedFile.from_io(part.body, directory: @directory, max_size: @max_size)
+      rescue ex
+        # 阻止标准库 ensure 在上传失败后继续读取请求体，并保留原异常。
+        limited_body.abort(ex)
+
+        raise ex
+
+      end
+
+      limited_body.skip_to_end
+
+      saved = upload || raise ArgumentError.new("Missing file field")
+      accepted = true
+
+      saved
+    rescue ex : SavedFile::TooLargeError
+
+      return error(context, 413, ex.message.to_s)
+
+    rescue ex : SavedFile::UnsupportedTypeError
+
+      return error(context, 415, ex.message.to_s)
+
+    rescue ex : IO::TimeoutError
+
+      return error(context, 408, "Upload timed out")
+
+    rescue ex : ArgumentError | IO::EOFError | HTTP::FormData::Error | MIME::Multipart::Error
+
+      return error(context, 400, "Invalid multipart upload")
+
+    ensure
+      File.delete?(upload.path) if upload && !accepted
     end
 
     private def error(context, status, message) : Nil

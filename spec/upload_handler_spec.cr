@@ -29,6 +29,20 @@ private class FailingUploadNextHandler
   end
 end
 
+private class FailingUploadResponse < HTTP::Server::Response
+  getter writes = 0
+
+  def initialize(@failure : Exception)
+    super(IO::Memory.new)
+  end
+
+  def write(slice : Bytes) : Nil
+    @writes += 1
+
+    raise @failure
+  end
+end
+
 private def with_upload_handler(*, max_size = 1024_i64, max_request_size : Int64? = nil, public_base_url : String? = nil, url_prefix : String = "/files", &)
   directory = File.tempname("fud-http-upload")
   Dir.mkdir(directory)
@@ -51,6 +65,34 @@ private def upload_headers
 end
 
 describe FUD::UploadHandler do
+  it "preserves accepted files and propagates success response write failures" do
+    {IO::TimeoutError.new("Response timed out"), ArgumentError.new("Response failed")}.each do |failure|
+      with_upload_handler do |_, directory|
+        handler = FUD::UploadHandler.new(
+          directory,
+          url_prefix: "/files",
+          max_size: 1024_i64,
+          max_request_size: 2048_i64,
+        )
+        content = "\x89PNG\r\n\x1a\n\x00\x00\x00\x0d"
+        request = HTTP::Request.new(
+          "POST",
+          "/upload",
+          upload_headers,
+          IO::Memory.new(upload_body(content)),
+        )
+        response = FailingUploadResponse.new(failure)
+        context = HTTP::Server::Context.new(request, response)
+
+        expect_raises(Exception) { handler.call(context) }.same?(failure).should be_true
+        response.status_code.should eq(201)
+        response.writes.should eq(1)
+        Dir.glob(File.join(directory, "files", "**", "*.png")).size.should eq(1)
+        Dir.children(File.join(directory, "tmp")).should be_empty
+      end
+    end
+  end
+
   it "rejects excess concurrent uploads and releases the slot after failure" do
     with_upload_handler do |_, directory|
       handler = FUD::UploadHandler.new(
