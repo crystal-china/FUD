@@ -37,7 +37,16 @@ module FUD
       select
       when @slots.receive
         begin
-          receive_upload(context)
+          # 接收并验证上传。
+          saved = receive_file(context)
+
+          return unless saved
+
+          relative = Path[saved.path].relative_to(Path[@directory] / "files").to_s
+
+          context.response.status_code = 201
+          context.response.content_type = "application/json"
+          {url: "#{@public_base_url}#{@url_prefix}/#{URI.encode_path(relative)}", size: saved.size, mime_type: saved.mime_type}.to_json(context.response)
         ensure
           @slots.send(nil)
         end
@@ -47,28 +56,12 @@ module FUD
       end
     end
 
-    private def receive_upload(context) : Nil
-      # 接收并验证上传。
-      saved = receive_file(context)
-
-      return unless saved
-
-      # 成功响应在上传接收的异常捕获范围之外，写入失败不再转换为上传错误。
-      relative = Path[saved.path].relative_to(Path[@directory] / "files").to_s
-
-      context.response.status_code = 201
-      context.response.content_type = "application/json"
-      {url: "#{@public_base_url}#{@url_prefix}/#{URI.encode_path(relative)}", size: saved.size, mime_type: saved.mime_type}.to_json(context.response)
-    end
-
     private def receive_file(context) : SavedFile?
       upload = nil.as(SavedFile?)
       accepted = false
 
       if (length = context.request.content_length) && length > @max_request_size
-
         return error(context, 413, "Upload request is too large")
-
       end
 
       body = context.request.body || raise ArgumentError.new("Missing request body")
@@ -77,7 +70,6 @@ module FUD
       context.request.body = limited_body
 
       HTTP::FormData.parse(context.request) do |part|
-
         raise ArgumentError.new("Expected one file field") unless part.name == "file" && part.filename && upload.nil?
 
         upload = SavedFile.from_io(part.body, directory: @directory, max_size: @max_size)
@@ -86,7 +78,6 @@ module FUD
         limited_body.abort(ex)
 
         raise ex
-
       end
 
       limited_body.skip_to_end
@@ -96,21 +87,14 @@ module FUD
 
       saved
     rescue ex : SavedFile::TooLargeError
-
-      return error(context, 413, ex.message.to_s)
-
+      error(context, 413, ex.message.to_s)
     rescue ex : SavedFile::UnsupportedTypeError
-
-      return error(context, 415, ex.message.to_s)
-
+      error(context, 415, ex.message.to_s)
     rescue ex : IO::TimeoutError
-
-      return error(context, 408, "Upload timed out")
-
+      # deadline 到期 或 底层网络读取等待超时
+      error(context, 408, "Upload timed out")
     rescue ex : ArgumentError | IO::EOFError | HTTP::FormData::Error | MIME::Multipart::Error
-
-      return error(context, 400, "Invalid multipart upload")
-
+      error(context, 400, "Invalid multipart upload")
     ensure
       File.delete?(upload.path) if upload && !accepted
     end
