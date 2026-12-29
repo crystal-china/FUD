@@ -14,6 +14,12 @@ module FUD
       @public_base_url : String? = nil,
       max_uploads : Int32 = DEFAULT_MAX_UPLOADS,
     )
+      raise ArgumentError.new("Maximum upload size must be positive") if @max_size <= 0
+
+      raise ArgumentError.new("Request limit must exceed file limit") if @max_request_size <= @max_size
+
+      raise ArgumentError.new("MAX_UPLOADS must be positive") if max_uploads <= 0
+
       @slots = Channel(Nil).new(max_uploads)
       max_uploads.times { @slots.send(nil) }
     end

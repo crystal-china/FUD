@@ -26,12 +26,8 @@ module FUD
       raise ArgumentError.new("Storage directory does not exist: #{directory}")
     end
 
-    raise ArgumentError.new("Maximum upload size must be positive") if max_upload_size <= 0
-
     max_request_size ||= max_upload_size + DEFAULT_REQUEST_OVERHEAD
 
-    raise ArgumentError.new("Request limit must exceed file limit") unless max_request_size > max_upload_size
-    raise ArgumentError.new("MAX_UPLOADS must be positive") unless max_uploads > 0
 
     prefix = url_prefix.strip.strip('/')
     url_prefix = prefix.empty? ? DEFAULT_URL_PREFIX : "/#{prefix}"

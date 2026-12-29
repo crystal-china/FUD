@@ -84,17 +84,24 @@ describe FUD::UploadHandler do
     end
   end
 
-  it "rejects invalid file and request limits" do
+  it "rejects invalid limits when the upload handler is constructed directly" do
     {0_i64, -1_i64}.each do |size|
       expect_raises(ArgumentError, "Maximum upload size must be positive") do
-        FUD.server(".", max_upload_size: size)
+        FUD::UploadHandler.new(".", url_prefix: "/files", max_size: size, max_request_size: 2048_i64)
       end
     end
-    expect_raises(ArgumentError, "Request limit must exceed file limit") do
-      FUD.server(".", max_request_size: FUD::DEFAULT_MAX_UPLOAD_SIZE)
+    {0_i64, -1_i64, 1024_i64}.each do |size|
+      expect_raises(ArgumentError, "Request limit must exceed file limit") do
+        FUD::UploadHandler.new(".", url_prefix: "/files", max_size: 1024_i64, max_request_size: size)
+      end
     end
-    expect_raises(ArgumentError, "MAX_UPLOADS must be positive") do
-      FUD.server(".", max_uploads: 0)
+  end
+
+  it "rejects nonpositive concurrency when the upload handler is constructed directly" do
+    {0, -1}.each do |max_uploads|
+      expect_raises(ArgumentError, "MAX_UPLOADS must be positive") do
+        FUD::UploadHandler.new(".", url_prefix: "/files", max_size: 1024_i64, max_request_size: 2048_i64, max_uploads: max_uploads)
+      end
     end
   end
 
