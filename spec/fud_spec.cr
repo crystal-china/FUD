@@ -9,6 +9,8 @@ describe FUD do
       response.body.should eq("\x89PNG\r\n\x1a\n")
       response.headers["Content-Type"].should eq("image/png")
       response.headers["Content-Length"].should eq("8")
+      response.headers["X-Content-Type-Options"].should eq("nosniff")
+      response.headers["Content-Security-Policy"]?.should be_nil
       response.headers["Cache-Control"].should eq("public, max-age=0, must-revalidate")
     end
   end
@@ -19,8 +21,8 @@ describe FUD do
 
       response.status_code.should eq(200)
       response.body.should be_empty
-      response.headers["Content-Length"].should eq("8")
       response.headers["Cache-Control"].should eq("public, max-age=0, must-revalidate")
+      response.headers["Content-Length"].should eq("8")
     end
   end
 
@@ -85,13 +87,13 @@ describe FUD do
     end
   end
 
-  it "rejects uploads and other unsupported methods" do
+  it "rejects writes to download paths and malformed upload requests" do
     with_fud do |url|
       response = HTTP::Client.post("#{url}/files/sample.png", body: "replacement")
 
       response.status_code.should eq(405)
       response.headers["Allow"].should eq("GET, HEAD")
-      HTTP::Client.post("#{url}/upload", body: "image").status_code.should eq(404)
+      HTTP::Client.post("#{url}/upload", body: "image").status_code.should eq(400)
     end
   end
 

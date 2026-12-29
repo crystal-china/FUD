@@ -13,6 +13,7 @@ module FUD
       path = Path.posix(URI.decode(context.request.path)).expand("/").to_s
       return call_next(context) unless path.starts_with?("#{@url_prefix}/")
 
+      context.response.headers["X-Content-Type-Options"] = "nosniff"
       super
     end
 
