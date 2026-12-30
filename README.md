@@ -170,6 +170,28 @@ are distributed over three prefix directories, created only when needed.
 crystal spec
 ```
 
+### Performance baseline
+
+See [measured benchmarks and reproduction instructions](docs/benchmarks.md) for
+cross-server results, the TCP_NODELAY improvement and the Alpine build regression.
+
+Build the server and benchmark in release mode. Use a separate server process and
+an isolated test volume: mixed mode permanently saves test uploads.
+
+```sh
+crystal build --release src/server.cr -o bin/fud
+crystal build --release scripts/benchmark.cr -o bin/benchmark
+CONCURRENCY=4 REQUESTS=200 bin/benchmark http://127.0.0.1:8080 /files/sample.png
+# Add a real image as the third argument for 20% uploads:
+CONCURRENCY=4 REQUESTS=200 bin/benchmark http://127.0.0.1:8080 /files/sample.png sample.png
+```
+
+Repeat with small/near-limit files and WORKERS=1 versus multiple workers. Record
+CPU model, Crystal/version/flags, file size, warm/cold OS cache, proxy chain and
+concurrency. Use `/usr/bin/time -v bin/fud` for peak RSS and CPU, and inspect
+`/proc/PID/fd` for descriptor counts. Client results report throughput, p95/p99 and
+errors; loopback numbers are not WAN or production capacity estimates.
+
 ## Contributing
 
 1. Fork it (<https://github.com/crystal-china/FUD/fork>)

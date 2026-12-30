@@ -57,7 +57,7 @@ File Upload Download：功能单一、可独立运行和作为 shard 引用的�
 | 14 | 完成 | 配置只读，请求内状态独占；上传名额由 Channel 管理，连接集合用 Sync::Exclusive，不持锁传输。spec 逐字节核对并行发布的等长不同内容文件；修复并行首次创建共用目录时的 File exists 竞态。四线程上下文中 12 个请求争抢 3 个名额，连续两轮验证满额拒绝及全部名额归还。专项重复 100 轮通过，见 ~/Codex/FUD/shutdown-gaps-2026-12-30/PARALLEL_REGRESSION.md。跨线程关闭回归已覆盖；真实 TCP 验证上传读阻塞、下载写背压、自然结束/强制关闭竞态及同一 Socket 并发关闭，核对文件、名额和 Socket FD 恢复。范围及证据见 ~/Codex/FUD/parallel-shutdown-2026-12-30/RESULTS.md，不据此保证任意 Socket 操作组合均线程安全。 |
 | 15 | 完成 | WORKERS 控制独立入口并行度，默认运行时 CPU 数；shard 构造不调整宿主上下文，已补测试；真实关闭实验使用 WORKERS=2/4，并核实关闭与请求处理的线程不同。 |
 | 16 | 完成 | 最小启动/上传/错误/退出日志，无图片内容或敏感凭据；LOG_LEVEL 控制详细程度。 |
-| 17 | 待做 | 可复现下载及混合上传基线：吞吐、p95/p99、CPU、RSS、错误率、FD；记录机器/版本/release/线程/冷热缓存。 |
+| 17 | 完成 | scripts/benchmark.cr 提供纯下载/20% 上传混合负载、吞吐和 p95/p99；README 记录 CPU/RSS/FD 测量方式，不宣称线上性能。 |
 | 18 | 待做 | AMD64 静态镜像，空数据卷、非 root 权限和重建后持久化。 |
 | 19 | 待做 | ARM64 静态构建和多架构发布脚本；未具备构建环境则明确记录未验证，不声称已发布。 |
 | 20 | 待做 | Website 解析 FUD 响应，保留粘贴/WebP/草稿/占位符/错误行为。 |
@@ -91,3 +91,5 @@ File Upload Download：功能单一、可独立运行和作为 shard 引用的�
 
 最后再检查：是否整文件载入内存、是否重复复制/解码、HEAD/304 是否无谓读盘、每请求是否扫描目录、锁是否串行化传输、文件句柄/上传名额/临时文件是否泄漏、缓冲/并发是否有界。
 记录可复现证据，不凭 ping/pong benchmark 或框架排名推断真实文件服务性能。
+
+已对接收的 TCP 连接启用 TCP_NODELAY，避免小响应等待合并发送，保留 HTTP 用户态缓冲；普通 release 编译版的上传、下载及小文件对照结果记录在 ~/Codex/FUD/benchmark-2026-12-30/RESULTS.md。Alpine 多 worker 的性能差异另行调查，不与此项混为一谈。

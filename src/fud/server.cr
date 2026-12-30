@@ -13,6 +13,8 @@ module FUD
     end
 
     protected def dispatch(io)
+      # 避免小响应等待 TCP 合并发送；HTTP 的用户态缓冲保持不变。
+      io.tcp_nodelay = true if io.is_a?(TCPSocket)
       io.read_timeout = @read_timeout if io.responds_to?(:read_timeout=)
       io.write_timeout = @write_timeout if io.responds_to?(:write_timeout=)
 

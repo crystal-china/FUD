@@ -1,4 +1,5 @@
-/docs/
+/docs/*
+!/docs/benchmarks.md
 /lib/
 /bin/
 /data/

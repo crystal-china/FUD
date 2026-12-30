@@ -1,6 +1,35 @@
 require "./spec_helper"
 
+private class SocketOptionsServer < FUD::Server
+  getter socket_options = Channel(Bool).new(1)
+
+  private def handle_client(io : IO)
+    @socket_options.send(io.is_a?(TCPSocket) && io.tcp_nodelay?)
+    super
+  end
+end
+
 describe FUD do
+  it "disables Nagle on accepted TCP connections" do
+    handler = HTTP::StaticFileHandler.new(Dir.current)
+    server = SocketOptionsServer.new(
+      [handler],
+      read_timeout: 1.second,
+      write_timeout: 1.second,
+    )
+    address = server.bind_tcp(
+      "127.0.0.1",
+      0,
+    )
+
+    spawn { server.listen }
+
+    HTTP::Client.get("http://#{address}/missing-socket-options-file").status_code.should eq(404)
+    server.socket_options.receive.should be_true
+  ensure
+    server.close if server && !server.closed?
+  end
+
   it "reports a drained closed server with no connections without requiring a grace period" do
     directory = File.tempname("fud-empty-shutdown")
     Dir.mkdir(directory)
