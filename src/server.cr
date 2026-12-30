@@ -1,5 +1,6 @@
 require "./fud"
 
+Log.setup_from_env(default_level: :info)
 workers = ENV["WORKERS"]?.try(&.to_i) || Fiber::ExecutionContext.default_workers_count
 
 raise ArgumentError.new("WORKERS must be positive") if workers <= 0
@@ -44,6 +45,10 @@ raise ArgumentError.new("SHUTDOWN_TIMEOUT must be positive") unless shutdown_tim
 Signal::INT.trap { server.close unless server.closed? }
 Signal::TERM.trap { server.close unless server.closed? }
 
-puts "Serving #{File.expand_path(File.join(directory, "files"))} at http://#{address}"
+Log.info { "Serving #{File.expand_path(File.join(directory, "files"))} at http://#{address} workers=#{workers}" }
+
 server.listen
-server.wait_for_shutdown(shutdown_timeout)
+
+forced_close = !server.wait_for_shutdown(shutdown_timeout)
+
+Log.info { "Stopped forced_close=#{forced_close}" }

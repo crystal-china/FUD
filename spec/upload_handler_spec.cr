@@ -474,10 +474,10 @@ describe FUD::UploadHandler do
       Dir.delete(files)
       File.write(files, "storage unavailable")
 
-      expect_raises(File::Error) do
-        handler.call(HTTP::Server::Context.new(request, response))
-      end
+      handler.call(HTTP::Server::Context.new(request, response))
 
+      response.status_code.should eq(500)
+      response.headers["Connection"].should eq("close")
       Dir.children(File.join(directory, "tmp")).should be_empty
       File.read(files).should eq("storage unavailable")
       File.delete(files)
