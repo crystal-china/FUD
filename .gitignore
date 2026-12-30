@@ -1,5 +1,6 @@
 /docs/*
 !/docs/benchmarks.md
+!/docs/alpine-gc-investigation.md
 /lib/
 /bin/
 /data/

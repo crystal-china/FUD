@@ -135,12 +135,149 @@ about **31x** and uploads by about **17x**, with much lower tail latency.
 The HTTP server still uses buffered IO; this does not flush every application
 write or remove upload safety checks.
 
-The waits were consistent with Nagle/delayed-ACK interaction, but no packet capture
-was taken, so the full internal TCP timing has not been proven. The improvement
-is workload-dependent: one-worker near-5 MiB download throughput barely changed.
+The initial throughput tests did not include packet capture. A subsequent
+standard-library-only experiment confirmed ACK-dependent stalls, as detailed
+below. The improvement is workload-dependent: one-worker near-5 MiB download throughput barely changed.
 Small-file results were noisy; the four-worker median changed by about -1.7%,
-much less than the run-to-run variation. Packet counts and real proxy/TLS paths
-were not measured, so this is not a claim that TCP_NODELAY has no trade-offs.
+much less than the run-to-run variation. Real proxy/TLS paths and external-network
+packet costs were not measured, so this is not a claim that TCP_NODELAY has no
+trade-offs.
+
+### Follow-up: standard-library reproduction and packet evidence
+
+On December 31, a release-compiled server using only `require "http/server"`
+reproduced the delay with `HTTP::StaticFileHandler`, without FUD or its upload,
+download, timeout or concurrency implementations. A generated 445,718-byte binary
+file was sufficient; no original image was needed.
+
+A Python standard-library client made sequential requests over one persistent
+connection, with client TCP_NODELAY enabled in both cases. Every response was
+fully read and checked for consistent size/hash. Each run used ten warmup and
+40 measured requests, with three rounds in alternating server-option order.
+No application sleeps or forced ACK settings were used. The split-response route
+explicitly flushed `A` and `B` separately; the static-file route used the normal
+handler, without artificial flushes.
+
+Three-round median latencies, milliseconds; traced runs excluded:
+
+| Standard-library response | Default p50 | NODELAY p50 | Default p99 | NODELAY p99 |
+| --- | ---: | ---: | ---: | ---: |
+| Buffered Hello World, 11 bytes | 0.041 | 0.043 | 0.081 | 0.054 |
+| One memory write, 445,718 bytes | 0.095 | 0.087 | 0.171 | 0.174 |
+| StaticFileHandler, same-sized file | 43.655 | 0.171 | 47.737 | 0.203 |
+| Explicitly flushed A then B, 2 bytes | 44.012 | 0.047 | 48.023 | 0.059 |
+
+Loopback capture used tcpdump with full snapshots and immediate mode. Separate
+diagnostic runs also traced socket `write` calls with strace; their timings were
+not included in the latency table. For one static-file response, with the previous
+data segment as time zero:
+
+| Event | Relative time |
+| --- | ---: |
+| Previous server data ends at TCP sequence 4,852,564 | 0 ms |
+| Socket write of the next 32,768 bytes returns successfully | +0.058 ms |
+| Socket write of the final 19,734 bytes returns successfully | +0.127 ms |
+| Client ACK 4,852,564 arrives; advertised window 268,288 bytes | +40.827 ms |
+| Server sends the queued 52,502 bytes starting at sequence 4,852,564 | +40.848 ms |
+
+The tail was already in the kernel, not waiting in HTTP's user-space buffer.
+It was sent approximately **21 microseconds after the ACK**, after waiting more
+than 40 ms. A separate split-response trace showed a one-byte `B` write accepted
+by the kernel about 43.6 ms before it appeared in the capture, then sent about
+15 microseconds after the ACK.
+
+In the untraced captures, the default static-file route had 42 within-response
+data gaps of at least 20 ms across 50 total requests; NODELAY had none. All 42
+gaps ended with an ACK followed by the queued tail, with no retransmissions or
+zero-window events in either static-file capture. The same pattern reproduced
+with the FUD binaries. These observations directly support Nagle/delayed-ACK
+interaction for this workload; they do not prove all HTTP responses are affected.
+Loopback offloading can merge packets, so captured sizes are not physical-wire
+packet counts.
+
+The smallest server needed for this file-transfer reproduction is:
+
+```crystal
+require "http/server"
+
+class TestServer < HTTP::Server
+  protected def dispatch(io)
+    if io.is_a?(TCPSocket) && ENV["NODELAY"]? == "1"
+      io.tcp_nodelay = true
+    end
+
+    super
+  end
+end
+
+handler = HTTP::StaticFileHandler.new(".")
+server = TestServer.new([handler])
+
+server.bind_tcp(
+  "127.0.0.1",
+  18080,
+)
+server.listen
+```
+
+In a disposable directory containing this standalone `server.cr`:
+
+```bash
+head -c 445718 /dev/zero > file.bin
+crystal build server.cr --release -o server
+NODELAY=0 ./server
+# Restart with NODELAY=1 ./server for the other case.
+```
+
+Use the following client in another terminal. It needs only Python's standard
+library, retains one connection and does not depend on FUD:
+
+```python
+import http.client
+import socket
+import statistics
+import time
+
+client = http.client.HTTPConnection("127.0.0.1", 18080, timeout=5)
+client.connect()
+sock = client.sock
+sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+times = []
+
+try:
+    for index in range(50):
+        start = time.perf_counter_ns()
+        client.request("GET", "/file.bin")
+        response = client.getresponse()
+        body = response.read()
+        elapsed = (time.perf_counter_ns() - start) / 1e6
+        assert response.status == 200
+        assert len(body) == 445718 and not any(body)
+        assert client.sock is sock
+        if index >= 10:
+            times.append(elapsed)
+finally:
+    client.close()
+
+times.sort()
+print("p50_ms", statistics.median(times), "p99_ms", times[int((len(times)-1)*.99)])
+```
+
+These exact minimal server/client examples were also tested with the zero-filled
+file: p50 was 42.288 ms by default and 0.199 ms with NODELAY; p99 was 46.431 ms
+and 0.265 ms respectively. This separate check is not included in the table above.
+
+Optionally capture just this test port while the client runs:
+
+```bash
+sudo tcpdump -i lo -nn -s 0 -U --immediate-mode \
+  -w tcp-nodelay.pcap 'tcp port 18080'
+```
+
+This follow-up tested the native Crystal 1.22.2/Linux environment described above.
+It did not retest another Crystal release or establish a universal default policy
+for all platforms. It provides a concrete case for an upstream discussion about
+the HTTP server's accepted-socket TCP_NODELAY setting.
 
 ## Alpine static and dynamic builds
 
