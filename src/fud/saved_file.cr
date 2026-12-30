@@ -46,7 +46,7 @@ module FUD
 
         name = "#{File.basename(file.path)}.#{extension}"
         parent = File.join(directory, "files", name[0].to_s, name[1].to_s, name[2].to_s)
-        Dir.mkdir_p(parent)
+        create_directory(parent)
         path = File.join(parent, name)
       ensure
         file.close
@@ -59,6 +59,19 @@ module FUD
     rescue ex
       File.delete?(file.path) if file
       raise ex
+    end
+
+    # 并行上传可能共用目录；其他线程先创建成功时继续补齐剩余层级。
+    private def self.create_directory(path : String) : Nil
+      loop do
+        begin
+          Dir.mkdir_p(path)
+
+          return
+        rescue ex : File::AlreadyExistsError
+          raise ex unless Dir.exists?(ex.file)
+        end
+      end
     end
   end
 end

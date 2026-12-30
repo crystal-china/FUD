@@ -33,6 +33,7 @@ Configure the service through environment variables, read once at startup:
 | `UPLOAD_TIMEOUT` | `60` | Total upload read deadline, seconds |
 | `CACHE_CONTROL` | `public, max-age=0, must-revalidate` | File cache policy, also sent on 304 |
 | `SHUTDOWN_TIMEOUT` | `5` | Grace period before closing remaining connections, seconds |
+| `WORKERS` | runtime CPU worker count | Maximum parallelism; set `1` for single-threaded execution |
 
 The file limit must be positive. The entire multipart body is limited to the file
 limit plus 128 KiB for headers, boundaries and other multipart overhead.
@@ -130,6 +131,8 @@ With Podman, `StopTimeout` must exceed `SHUTDOWN_TIMEOUT`, with extra time for
 connection closure and cleanup. Increase it too when raising `SHUTDOWN_TIMEOUT`.
 SIGKILL, power loss or a filesystem failure can leave private `tmp/` files; remove
 orphans only while the service is stopped. No automatic deletion policy is enabled.
+Only `src/server.cr` changes runtime parallelism and installs signal handlers.
+Requiring `fud` as a shard does not start a listener or change the host runtime.
 
 ## Saving Uploads
 

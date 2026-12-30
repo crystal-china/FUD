@@ -1,6 +1,23 @@
 require "./spec_helper"
 
 describe FUD do
+  it "reports a drained closed server with no connections without requiring a grace period" do
+    directory = File.tempname("fud-empty-shutdown")
+    Dir.mkdir(directory)
+    server = FUD.server(directory)
+    server.bind_tcp(
+      "127.0.0.1",
+      0,
+    )
+
+    server.close
+
+    server.wait_for_shutdown(Time::Span.zero).should be_true
+  ensure
+    server.close if server && !server.closed?
+    FileUtils.rm_r(directory) if directory && Dir.exists?(directory)
+  end
+
   it "rejects shutdown waiting before close without stopping the server" do
     directory = File.tempname("fud-shutdown-precondition")
     Dir.mkdir(directory)

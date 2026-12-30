@@ -1,5 +1,13 @@
 require "./fud"
 
+workers = ENV["WORKERS"]?.try(&.to_i) || Fiber::ExecutionContext.default_workers_count
+
+raise ArgumentError.new("WORKERS must be positive") if workers <= 0
+
+# 代码只放在 src/server.cr 独立入口中，没有放进 FUD.server 或 FUD::Server#initialize，
+# 因此不会擅自改变引用 FUD 的宿主程序的执行上下文。
+Fiber::ExecutionContext.default.resize(workers)
+
 directory = ENV.fetch("STORAGE_DIR", FUD::DEFAULT_STORAGE_DIR)
 url_prefix = ENV.fetch("URL_PREFIX", FUD::DEFAULT_URL_PREFIX)
 max_upload_size = ENV.fetch("MAX_UPLOAD_SIZE", FUD::DEFAULT_MAX_UPLOAD_SIZE.to_s).to_i64
