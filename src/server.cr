@@ -26,8 +26,16 @@ address = server.bind_tcp(
   port: ENV.fetch("PORT", "8080").to_i
 )
 
-Signal::INT.trap { server.close }
-Signal::TERM.trap { server.close }
+# 使用 Podman 时，StopTimeout 必须更长，并为关闭连接和清理留余量；调大此值时同步调整。
+shutdown_timeout = ENV.fetch("SHUTDOWN_TIMEOUT", "5").to_i.seconds
+
+raise ArgumentError.new("SHUTDOWN_TIMEOUT must be positive") unless shutdown_timeout > Time::Span.zero
+
+# 第一次 Ctrl+C → 停止监听 → 等待已有连接
+# 第二次 Ctrl+C → 跳过 close，继续原来的等待
+Signal::INT.trap { server.close unless server.closed? }
+Signal::TERM.trap { server.close unless server.closed? }
 
 puts "Serving #{File.expand_path(File.join(directory, "files"))} at http://#{address}"
 server.listen
+server.wait_for_shutdown(shutdown_timeout)

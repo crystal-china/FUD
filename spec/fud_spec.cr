@@ -1,6 +1,61 @@
 require "./spec_helper"
 
 describe FUD do
+  it "rejects shutdown waiting before close without stopping the server" do
+    directory = File.tempname("fud-shutdown-precondition")
+    Dir.mkdir(directory)
+    server = FUD.server(directory)
+    address = server.bind_tcp("127.0.0.1", 0)
+    spawn { server.listen }
+    url = "http://#{address}/files/missing.png"
+
+    HTTP::Client.get(url).status_code.should eq(404)
+
+    expect_raises(ArgumentError, "Server must be closed first") do
+      server.wait_for_shutdown(10.milliseconds)
+    end
+
+    server.closed?.should be_false
+    HTTP::Client.get(url).status_code.should eq(404)
+  ensure
+    server.close if server && !server.closed?
+    FileUtils.rm_r(directory) if directory && Dir.exists?(directory)
+  end
+
+  it "bounds shutdown waiting and closes a stalled connection" do
+    directory = File.tempname("fud-shutdown")
+    Dir.mkdir(directory)
+    server = FUD.server(directory)
+    address = server.bind_tcp("127.0.0.1", 0)
+    listen_finished = Channel(Nil).new(1)
+
+    spawn do
+      server.listen
+    ensure
+      listen_finished.send(nil)
+    end
+
+    socket = TCPSocket.new(
+      address.address,
+      address.port,
+    )
+    socket.read_timeout = 1.second
+    socket << "GET /files/missing.png HTTP/1.1\r\nHost: localhost\r\n\r\n"
+    socket.flush
+
+    HTTP::Client::Response.from_io(socket).status_code.should eq(404)
+
+    server.close
+    listen_finished.receive
+    server.wait_for_shutdown(10.milliseconds).should be_false
+    socket.read_byte.should be_nil
+    server.wait_for_shutdown(1.second).should be_true
+  ensure
+    socket.try(&.close)
+    server.close if server && !server.closed?
+    FileUtils.rm_r(directory) if directory && Dir.exists?(directory)
+  end
+
   it "serves existing files with their content type and length" do
     with_fud do |url|
       response = HTTP::Client.get("#{url}/files/sample.png")

@@ -32,6 +32,7 @@ Configure the service through environment variables, read once at startup:
 | `WRITE_TIMEOUT` | `30` | Socket write inactivity timeout, seconds |
 | `UPLOAD_TIMEOUT` | `60` | Total upload read deadline, seconds |
 | `CACHE_CONTROL` | `public, max-age=0, must-revalidate` | File cache policy, also sent on 304 |
+| `SHUTDOWN_TIMEOUT` | `5` | Grace period before closing remaining connections, seconds |
 
 The file limit must be positive. The entire multipart body is limited to the file
 limit plus 128 KiB for headers, boundaries and other multipart overhead.
@@ -123,6 +124,12 @@ The default cache policy revalidates files. For a volume containing only immutab
 uploads, use `CACHE_CONTROL='public, max-age=31536000, immutable'`. Previously cached
 copies may outlive deletion from the server. ETag/Last-Modified come from filesystem
 metadata, without reading file contents or calculating a digest per download.
+SIGTERM/SIGINT stop accepting connections and allow this grace period for existing
+transfers. Forced closure gives handlers up to one additional second to clean up.
+With Podman, `StopTimeout` must exceed `SHUTDOWN_TIMEOUT`, with extra time for
+connection closure and cleanup. Increase it too when raising `SHUTDOWN_TIMEOUT`.
+SIGKILL, power loss or a filesystem failure can leave private `tmp/` files; remove
+orphans only while the service is stopped. No automatic deletion policy is enabled.
 
 ## Saving Uploads
 
