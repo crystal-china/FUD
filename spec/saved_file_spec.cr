@@ -85,20 +85,28 @@ describe FUD::SavedFile do
     end
   end
 
-  it "removes partial files after read failures and rejects empty, unknown or SVG content" do
+  it "removes partial files after read failures and accepts other content as binary" do
     with_upload_directory do |directory|
       source = UploadSource.new(IO::Memory.new("x" * 8192), fail_after: 1)
       expect_raises(IO::Error, "Interrupted upload") do
         FUD::SavedFile.from_io(source, directory: directory, max_size: 16384)
       end
 
-      {"", "not an image", "<svg/>"}.each do |content|
-        expect_raises(FUD::SavedFile::UnsupportedTypeError) do
-          FUD::SavedFile.from_io(IO::Memory.new(content), directory: directory, max_size: 1024)
-        end
+      Dir.children(File.join(directory, "files")).should be_empty
+      Dir.children(File.join(directory, "tmp")).should be_empty
+
+      {"", "not an image", "<svg/>", "%PDF-1.7"}.each do |content|
+        upload = FUD::SavedFile.from_io(
+          IO::Memory.new(content),
+          directory: directory,
+          max_size: 1024,
+        )
+
+        File.extname(upload.path).should eq(".bin")
+        upload.mime_type.should eq("application/octet-stream")
+        File.read(upload.path).should eq(content)
       end
 
-      Dir.children(File.join(directory, "files")).should be_empty
       Dir.children(File.join(directory, "tmp")).should be_empty
     end
   end

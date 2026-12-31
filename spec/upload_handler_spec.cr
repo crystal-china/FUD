@@ -349,7 +349,6 @@ describe FUD::UploadHandler do
       HTTP::Client.get("#{url}/upload").status_code.should eq(405)
 
       {
-        {upload_body("text"), 415},
         {upload_body("x" * 13), 413},
         {upload_body("text", field: "other"), 400},
         {"--fud-boundary--\r\n", 400},

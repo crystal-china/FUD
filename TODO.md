@@ -11,7 +11,7 @@ File Upload Download：功能单一、可独立运行和作为 shard 引用的�
 - 固定目录为 STORAGE_DIR/files 和 STORAGE_DIR/tmp，位于同一文件系统；URL_PREFIX 只改变公开 URL。
 - files 内的文件均可下载，不列目录；不增加符号链接、文件名正则或 ASCII 限制。
 - 上传流式写临时文件，按实际字节限制，检查类型后原子发布，不覆盖已有文件。调用者只管理输入 IO。
-- 目前保存 JPEG、PNG、GIF、WebP、AVIF、BMP、TIFF；文件头识别不是完整图片有效性验证。SVG 和其它附件不默认放行。
+- 目前按文件头为 JPEG、PNG、GIF、WebP、AVIF、BMP、TIFF 选择扩展名；其它内容统一保存为 .bin / application/octet-stream，不因类型拒绝上传。文件头识别不是完整有效性验证。
 - Website 在浏览器把适用的静态图片转为有损 WebP：转换前最多 5 MiB，实际上传最多 2 MiB。FUD 的上限可配置，不写死本站规则。
 - Website 保持单个回环 HTTP 发布端口。Pod 内 Nginx 授权后直接转发上传；FUD 替换 Patchy 后同时负责下载。
 - Website public assets 与文档 Git 仓库共用 public 卷；PG 卷和 FUD 数据卷各自独立。Nginx 配置使用 Podman secret，无配置卷。
@@ -24,6 +24,7 @@ File Upload Download：功能单一、可独立运行和作为 shard 引用的�
 - [x] 标准库流式下载，GET/HEAD、正常 Range、条件请求基线。
 - [x] ENV：HOST、PORT、STORAGE_DIR、URL_PREFIX；固定公开与临时目录。
 - [x] 从 Website 整理纯 Crystal 图片类型检测及测试。
+- [x] 未知或尚无扩展名映射的内容按二进制文件保存，取消 UnsupportedTypeError 和 415 响应；原文件名和扩展名保存策略另行提交。
 - [x] MIME 映射、文件头检测及其单元测试迁移到 crystal-china/mime_guess；来源和许可证在 shard 内维护。
 - [x] FUD::SavedFile.from_io：有界 IO.copy、失败清理、硬链接原子发布；已提交 f8bf8c6，不是仅在工作树中。
 - [x] Website 浏览器有损 WebP，已用 Chromium/Firefox 验证；未实现服务端预览图。
@@ -73,7 +74,7 @@ File Upload Download：功能单一、可独立运行和作为 shard 引用的�
 ## 后续增强：不阻塞主线
 
 - [ ] 共享上传 watchdog：单独研究用一个 Isolated 执行上下文监控全部活动上传，到期主动中断读取，覆盖持续慢发 chunk 长度行等外层检查无法及时执行的情况。先验证跨线程取消读取、完成/超时竞态、keep-alive 不误伤下一请求、原异常保留、文件和名额清理及监控线程退出；不为每次上传创建线程，不跨线程直接修改 LimitedBody 的非原子状态。现有 deadline 检查先保留。
-- [ ] 常见附件：先确认格式允许列表，再扩展检测及保存。others 只是分类，不能把识别失败的任意文件放行。下载策略需考虑主动内容，不实现文件管理 UI。
+- [ ] 附件下载体验：后续决定原始扩展名和下载文件名的处理；本步仅按二进制保存非图片内容，命名策略单独实现，不引入元数据存储。主动内容的下载策略单独确认。
 - [ ] gzip：GZIP_ENABLED 默认关闭，关闭时不生成或选择副本，不删除旧副本。先做 BMP，SVG 上传策略单独确认；原子生成，仅保留比原文件小的副本。下载核对 gzip;q=0、Vary、Content-Type、HEAD、304、Range，不只判断头中是否出现 gzip。
 - [ ] 去重：先测重复率和收益，候选 SHA-256 在服务端流式计算；不为理论速度引入 XXH3/WASM/C 构建依赖。按实际收到字节去重，不含文件名/mtime，不做视觉相似匹配。
 - [ ] 摘要查询：若采用去重，提供 GET/HEAD 查询，命中返回公开 URL；不公开临时文件或上传者信息，检查摘要格式并限频。接受已知摘要可被用于探测文件存在的边界。

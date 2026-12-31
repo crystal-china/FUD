@@ -98,8 +98,6 @@ module FUD
       saved
     rescue ex : SavedFile::TooLargeError
       error(context, 413, ex.message.to_s)
-    rescue ex : SavedFile::UnsupportedTypeError
-      error(context, 415, ex.message.to_s)
     rescue ex : IO::TimeoutError
       # deadline 到期 或 底层网络读取等待超时
       error(context, 408, "Upload timed out")

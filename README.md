@@ -1,8 +1,8 @@
 # FUD
 
 FUD (File Upload Download) is a minimal file upload and download service written
-in Crystal using the standard library. It streams image uploads and file downloads;
-other upload types are planned. No framework or database is required.
+in Crystal using the standard library. It streams arbitrary file uploads and
+downloads. No framework or database is required.
 
 ## Usage
 
@@ -100,7 +100,6 @@ by actual bytes consumed.
 
 Success returns `201` with `url`, `size` and `mime_type`. Errors return JSON with
 `error`: `400` for invalid input, `408` for upload timeouts, `413` for excess bytes,
-`415` for unsupported types,
 `405` for unsupported methods, and `503` when all upload slots are occupied
 (with `Retry-After: 1`). Failed requests clean up their saved file and
 abort body reads without draining the remainder. Error responses close the
@@ -158,8 +157,9 @@ then closes and publishes the complete file under a generated name. The caller
 does not manage temporary files and remains responsible only for the source IO.
 
 JPEG, PNG, GIF, WebP, AVIF, BMP and TIFF are stored unchanged, with an extension
-chosen from the detected type. Empty, unknown and SVG content is rejected.
-Detection checks file signatures, not complete image validity. The caller must
+chosen from the detected type. Other content, including empty files and SVG,
+is stored unchanged as `.bin` with `application/octet-stream`. Type detection
+does not reject uploads or validate complete files. The caller must
 provide `max_size` in bytes; the example's 1 MiB limit is not a service default.
 Reading stops after at most `max_size + 1` bytes, so excess data is rejected
 without buffering the entire upload or writing an unlimited file.

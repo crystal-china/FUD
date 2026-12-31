@@ -9,9 +9,6 @@ module FUD
     class TooLargeError < Exception
     end
 
-    class UnsupportedTypeError < Exception
-    end
-
     private EXTENSIONS = {
       "image/jpeg" => "jpg",
       "image/png"  => "png",
@@ -42,7 +39,10 @@ module FUD
 
         extension = EXTENSIONS[mime_type]? if mime_type
 
-        raise UnsupportedTypeError.new("Unsupported image type") unless mime_type && extension
+        unless mime_type && extension
+          mime_type = "application/octet-stream"
+          extension = "bin"
+        end
 
         name = "#{File.basename(file.path)}.#{extension}"
         parent = File.join(directory, "files", name[0].to_s, name[1].to_s, name[2].to_s)
