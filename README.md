@@ -167,6 +167,8 @@ Files are stored unchanged, including empty files. MIME guessing is delegated to
 - A filename with an extension keeps that extension, lowercased, whether or not
   it is in the bundled map. Unknown extensions use `application/octet-stream`
   without content detection; they are not renamed to `.bin`.
+  Consecutive known suffixes such as `.tar.gz` or `.pdf.zip` are kept together;
+  MIME lookup still uses the last extension. Collection stops at an unknown suffix.
 - A filename without an extension triggers up to 4 KiB of header detection after
   receiving the complete file. A matching extension is chosen from the same map;
   unrecognized content uses `.bin` and `application/octet-stream`.
@@ -174,6 +176,8 @@ Files are stored unchanged, including empty files. MIME guessing is delegated to
 For example, `photo.PNG` becomes a generated `.png` name; a nameless PNG gets
 `.png` too. `archive.zip` keeps `.zip` and uses `application/zip`.
 `data.myformat` keeps `.myformat` and uses `application/octet-stream`.
+`archive.tar.gz` becomes a generated `.tar.gz` name and uses `application/gzip`;
+`report.final.pdf` becomes a generated `.pdf` name.
 The original filename is not used as a storage path, and client-declared MIME
 types are ignored. Upload responses and downloads use the shard's mappings,
 independent of the operating system's MIME database. FUD maintains no MIME table

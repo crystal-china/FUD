@@ -26,6 +26,36 @@ end
 private PNG_HEADER = "\x89PNG\r\n\x1a\n\x00\x00\x00\x0d"
 
 describe FUD::SavedFile do
+  it "uses the shard's compound suffixes without keeping ordinary dotted basenames" do
+    with_upload_directory do |directory|
+      filenames = {
+        "archive.tar.gz"       => ".tar.gz",
+        "archive.TAR.GZ"       => ".tar.gz",
+        "archive.tar.bz2"      => ".tar.bz2",
+        "archive.tar.xz"       => ".tar.xz",
+        "archive.tar.zst"      => ".tar.zst",
+        "archive.tar.myformat" => ".myformat",
+        "archive.pdf.zip"      => ".pdf.zip",
+        "archive.tar"          => ".tar",
+        "report.final.pdf"     => ".pdf",
+        "folder.tar/report.gz" => ".gz",
+      }
+
+      filenames.each do |filename, suffix|
+        upload = FUD::SavedFile.from_io(
+          IO::Memory.new("unchanged content"),
+          directory: directory,
+          max_size: 1024,
+          filename: filename,
+        )
+
+        File.basename(upload.path).split('.', 2).last.should eq(suffix.lchop('.'))
+        upload.mime_type.should eq(MimeGuess.from_filename?(filename) || MimeGuess::FALLBACK_MIME_TYPE)
+        File.read(upload.path).should eq("unchanged content")
+      end
+    end
+  end
+
   it "keeps an unknown extension without using the file contents to replace it" do
     with_upload_directory do |directory|
       upload = FUD::SavedFile.from_io(

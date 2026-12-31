@@ -23,24 +23,12 @@ module FUD
 
         raise TooLargeError.new("File exceeds #{max_size} bytes") if size > max_size
 
-        extension = File.extname(filename).downcase
+        file.rewind if File.extname(filename).empty?
 
-        file.rewind if extension.empty?
-
-        mime_type = MimeGuess.guess(
+        extension, mime_type = MimeGuess.guess(
           filename,
           io: file,
         )
-
-        # 只有文件名没有扩展名时，才按猜测类型补充扩展名。
-        if extension.empty?
-          extension = if mime_type == MimeGuess::FALLBACK_MIME_TYPE
-                        ".bin"
-                      else
-                        MimeGuess::MIME_TYPES.key_for(mime_type)
-                      end
-        end
-
         name = "#{File.basename(file.path)}#{extension}"
         parent = File.join(directory, "files", name[0].to_s, name[1].to_s, name[2].to_s)
         create_directory(parent)

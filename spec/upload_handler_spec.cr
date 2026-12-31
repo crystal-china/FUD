@@ -134,6 +134,11 @@ describe FUD::UploadHandler do
 
         response.status_code.should eq(201)
         File.extname(path).should eq(extension)
+
+        if filename == "backup.tar.gz"
+          path.ends_with?(".tar.gz").should be_true
+        end
+
         result["mime_type"].as_s.should eq(mime_type)
 
         download = HTTP::Client.get("#{url}#{path}")
