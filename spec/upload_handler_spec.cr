@@ -135,6 +135,23 @@ describe FUD::UploadHandler do
         response.status_code.should eq(201)
         File.extname(path).should eq(extension)
         result["mime_type"].as_s.should eq(mime_type)
+
+        download = HTTP::Client.get("#{url}#{path}")
+
+        download.status_code.should eq(200)
+        download.body.should eq(content)
+        download.headers["Content-Type"].should eq(mime_type)
+
+        HTTP::Client.head("#{url}#{path}").headers["Content-Type"].should eq(mime_type)
+
+        partial = HTTP::Client.get(
+          "#{url}#{path}",
+          headers: HTTP::Headers{"Range" => "bytes=0-2"},
+        )
+
+        partial.status_code.should eq(206)
+        partial.body.should eq("not")
+        partial.headers["Content-Type"].should eq(mime_type)
       end
     end
   end

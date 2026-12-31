@@ -127,6 +127,26 @@ describe FUD do
     end
   end
 
+  it "does not use operating system or registered MIME types for existing files" do
+    with_fud do |url, directory|
+      File.write(File.join(directory, "files", "archive.fud-unknown"), "zip content")
+      MIME.register(".fud-unknown", "application/x-fud-test")
+
+      {HTTP::Headers.new, HTTP::Headers{"Range" => "bytes=0-2"}}.each do |headers|
+        response = HTTP::Client.get(
+          "#{url}/files/archive.fud-unknown",
+          headers: headers,
+        )
+
+        response.headers["Content-Type"].should eq("application/octet-stream")
+      end
+    ensure
+      File.delete?(File.join(directory, "files", "archive.fud-unknown"))
+    end
+  ensure
+    MIME.register(".fud-unknown", "application/octet-stream")
+  end
+
   it "supports byte range downloads" do
     with_fud do |url|
       {

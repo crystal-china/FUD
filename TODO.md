@@ -25,7 +25,7 @@ File Upload Download：功能单一、可独立运行和作为 shard 引用的�
 - [x] ENV：HOST、PORT、STORAGE_DIR、URL_PREFIX；固定公开与临时目录。
 - [x] 从 Website 整理纯 Crystal 图片类型检测及测试。
 - [x] MIME 映射、文件头检测及其单元测试迁移到 crystal-china/mime_guess；来源和许可证在 shard 内维护。
-- [x] 上传调用 MimeGuess.guess，有扩展名就保留，无扩展名才检测文件头并补扩展名；下载响应头接入另行提交。
+- [x] 上传调用 MimeGuess.guess，下载按保存的扩展名调用 MimeGuess.from_filename?；FUD 仅测试保存、清理和 HTTP 响应的一致性。
 - [x] FUD::SavedFile.from_io：有界 IO.copy、失败清理、硬链接原子发布；已提交 f8bf8c6，不是仅在工作树中。
 - [x] Website 浏览器有损 WebP，已用 Chromium/Firefox 验证；未实现服务端预览图。
 - [x] Website 内置 Nginx + Patchy：授权、上传、静态下载已上线并成功试传。
@@ -52,7 +52,7 @@ File Upload Download：功能单一、可独立运行和作为 shard 引用的�
 | 07 | 完成 | 覆盖额外字段、损坏 multipart、epilogue 与请求总大小边界、读取/发布/响应失败后的清理及上传名额恢复；拒绝 Content-Length 未收满就断开的请求。Block 异常时中止 LimitedBody，阻止标准库 ensure 继续读取并保留原异常。 |
 | 08 | 完成 | 有界上传并发，满额立即拒绝；异常/断开释放名额，下载不占上传名额。 |
 | 09 | 完成 | Socket 读写空闲超时和上传总读取期限，覆盖 read/peek/skip；潜在阻塞操作逐次检查，已缓冲路径每 256 个检查点采样，接受上传前强制检查；abort 原异常与字节限额不采样。真实连接验证停发、持续滴流和写入背压。总期限仍不能打断已阻塞读取或内部持续读取 chunk 长度行，超限 1 字节后停发也可能先触发读超时。报告：~/Codex/FUD/deadline-implementation-2026-12-30/RESULTS.md。 |
-| 10 | 完成 | 上传 MIME 判断委托 mime_guess，下载暂沿用标准库；保留 nosniff，不统一设置 CSP。任意内容均可上传，接入方负责业务允许列表；主动内容的预览和下载策略另行评估。 |
+| 10 | 完成 | MIME 判断委托 mime_guess，上传与下载使用同一映射；保留 nosniff，不统一设置 CSP。任意内容均可上传，接入方负责业务允许列表；主动内容的预览和下载策略另行评估。 |
 | 11 | 完成 | 可配置 Cache-Control、标准库 Last-Modified/ETag/304；默认要求重验证，immutable 仅在仅存不可变文件时配置。 |
 | 12 | 完成 | HEAD 不读取文件主体；单 Range 沿用标准库解析并处理 If-Range；多 Range 忽略并返回普通文件响应，缓存验证仍然有效，不维护自定义 Range parser。普通及单范围下载按声明长度发送，文件提前结束时仅靠 EOF 异常终止连接；真实 TCP 已验证截短、扩展、正常连接复用、下载中断和停读写超时后的句柄释放及后续请求，标准库回退分支不读取文件主体。报告：~/Codex/FUD/download-eof-only-2026-12-30/RESULTS.md。 |
 | 13 | 完成 | SIGTERM 有期限地等待连接，超时关闭并再留一秒清理；spec 覆盖无连接退出、正常上传及部分已发送下载在宽限期内完成、停滞上传强制关闭。连续 SIGTERM/SIGINT 用实际入口独立进程验证，证据见 ~/Codex/FUD/shutdown-gaps-2026-12-30/RESULTS.md；SIGKILL/断电残留临时文件的处理见 README。 |
@@ -61,7 +61,7 @@ File Upload Download：功能单一、可独立运行和作为 shard 引用的�
 | 16 | 完成 | 最小启动/上传/错误/退出日志，无图片内容或敏感凭据；LOG_LEVEL 控制详细程度。 |
 | 17 | 完成 | scripts/benchmark.cr 提供纯下载/20% 上传混合负载、吞吐和 p95/p99；README 记录 CPU/RSS/FD 测量方式，不宣称线上性能。 |
 | 18 | 完成 | 使用 build_scripts/bin/crystal_package_image 通用 scratch 打包，不固定容器 USER；FUD 自动初始化存储目录。AMD64/ARM64 已验证缺失目录自动创建、上传下载、空命名卷及重建容器后持久化。 |
-| 19 | 进行中 | build_scripts 固定为子模块，复用 AMD64 编译、ARM64 交叉编译及通用打包；FUD 无独立 Containerfile。双架构本地构建和 manifest 验证通过，ARM64 为 QEMU，未在 Pi 实机验证。crystal_publish_image.sh 一键发布，失败分支隔离验证通过，未实际推送 GHCR，未引入实验 GC 补丁。记录：~/Codex/FUD/release-shared-package-2026-12-31/RESULTS.md。 |
+| 19 | 已发布，待实机验收 | build_scripts 固定为子模块，复用 AMD64 编译、ARM64 交叉编译及通用打包；FUD 无独立 Containerfile。双架构本地构建和 manifest 验证通过，ARM64 为 QEMU。用户已确认 GHCR 推送成功，Pi 实机拉取和运行仍待验证；未引入实验 GC 补丁。记录：~/Codex/FUD/release-shared-package-2026-12-31/RESULTS.md。 |
 | 20 | 待做 | Website 解析 FUD 响应，保留粘贴/WebP/草稿/占位符/错误行为。 |
 | 21 | 待做 | 内置 Nginx 上传和下载转发 FUD，不再读取 Patchy 宿主机目录；保留真实 IP、限频、授权和 2176 KiB 请求上限。 |
 | 22 | 待做 | Quadlet 替换 Patchy，独立上传卷，无额外宿主端口；PG 5432 暂时保留。 |

@@ -49,6 +49,7 @@ module FUD
     end
 
     private def serve_file_full(context, file, file_info)
+      set_content_type(context)
       context.response.status_code = 200
       context.response.content_length = file_info.size
 
@@ -62,6 +63,8 @@ module FUD
     end
 
     private def serve_file_range(context, file, range_header, file_info)
+      set_content_type(context)
+
       header = range_header.lchop?("bytes=")
       ranges = header.try do |value|
         parse_ranges(
@@ -90,6 +93,11 @@ module FUD
       else
         super
       end
+    end
+
+    # 标准库会先按系统数据库设置类型；发送正文前改用 mime_guess 的映射。
+    private def set_content_type(context) : Nil
+      context.response.content_type = MimeGuess.from_filename?(URI.decode(context.request.path)) || MimeGuess::FALLBACK_MIME_TYPE
     end
 
     private def copy_file(context, file, size)

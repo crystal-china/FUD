@@ -175,8 +175,9 @@ For example, `photo.PNG` becomes a generated `.png` name; a nameless PNG gets
 `.png` too. `archive.zip` keeps `.zip` and uses `application/zip`.
 `data.myformat` keeps `.myformat` and uses `application/octet-stream`.
 The original filename is not used as a storage path, and client-declared MIME
-types are ignored. Upload responses use the shard's mappings, independent of the
-operating system's MIME database. FUD maintains no MIME table or detector of its own.
+types are ignored. Upload responses and downloads use the shard's mappings,
+independent of the operating system's MIME database. FUD maintains no MIME table
+or detector of its own.
 
 This is not file validation: HTML and SVG extensions are accepted and served with
 their mapped types, so uploaded content can be active when opened in a browser.
