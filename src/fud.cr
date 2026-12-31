@@ -30,10 +30,6 @@ module FUD
     write_timeout : Time::Span = DEFAULT_WRITE_TIMEOUT,
     cache_control : String = DEFAULT_CACHE_CONTROL,
   ) : Server
-    unless Dir.exists?(directory)
-      raise ArgumentError.new("Storage directory does not exist: #{directory}")
-    end
-
     prefix = url_prefix.strip.strip('/')
     url_prefix = Path.posix(prefix.empty? ? DEFAULT_URL_PREFIX : "/#{prefix}").expand("/").to_s
     public_base_url = public_base_url.try(&.strip.rstrip('/'))

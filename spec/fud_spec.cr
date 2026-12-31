@@ -317,10 +317,35 @@ describe FUD do
     Dir.delete(directory) if directory && Dir.exists?(directory)
   end
 
-  it "rejects a nonexistent storage directory" do
-    expect_raises(ArgumentError, "Storage directory does not exist") do
-      FUD.server(File.tempname("fud-missing"))
+  it "creates a missing nested storage root on startup" do
+    root = File.tempname("fud-missing")
+    directory = File.join(
+      root,
+      "nested",
+      "data",
+    )
+    server = FUD.server(directory)
+
+    Dir.exists?(File.join(directory, "files")).should be_true
+    Dir.exists?(File.join(directory, "tmp")).should be_true
+  ensure
+    server.try(&.close)
+    FileUtils.rm_r(root) if root && Dir.exists?(root)
+  end
+
+  it "rejects a storage root occupied by a file" do
+    directory = File.tempname("fud-storage-file")
+
+    File.write(
+      directory,
+      "existing file",
+    )
+
+    expect_raises(File::Error) do
+      FUD.server(directory)
     end
+  ensure
+    File.delete?(directory) if directory
   end
 
   it "creates public and private storage directories on startup" do
