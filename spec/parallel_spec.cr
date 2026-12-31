@@ -130,6 +130,7 @@ describe "parallel upload publication" do
           IO::Memory.new(content),
           directory: directory,
           max_size: 128 * 1024,
+          filename: "image.png",
         )
 
         results.send({saved, content})

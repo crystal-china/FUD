@@ -144,28 +144,52 @@ Requiring `fud` as a shard does not start a listener or change the host runtime.
 The storage helper accepts any readable `IO`, including non-seekable streams:
 
 ```crystal
-upload = FUD::SavedFile.from_io(source, directory: "./data", max_size: 1024 * 1024)
+upload = FUD::SavedFile.from_io(
+  source,
+  directory: "./data",
+  max_size: 1024 * 1024,
+  filename: "photo.png",
+)
 puts upload.path      # Final path inside data/files/.
 puts upload.size      # Actual bytes received.
-puts upload.mime_type # Detected MIME type.
+puts upload.mime_type # MIME type from the filename extension.
 ```
 
 When using this helper without `FUD.server`, the storage root's `tmp/` and `files/`
 directories must already exist. The helper
-streams into a private temporary file, checks the actual size and detected type,
+streams into a private temporary file, checks the actual size,
 then closes and publishes the complete file under a generated name. The caller
 does not manage temporary files and remains responsible only for the source IO.
 
-JPEG, PNG, GIF, WebP, AVIF, BMP and TIFF are stored unchanged, with an extension
-chosen from the detected type. Other content, including empty files and SVG,
-is stored unchanged as `.bin` with `application/octet-stream`. Type detection
-does not reject uploads or validate complete files. The caller must
+Files are stored unchanged, including empty files. MIME guessing is delegated to
+[crystal-china/mime_guess](https://github.com/crystal-china/mime_guess):
+
+- A filename with an extension keeps that extension, lowercased, whether or not
+  it is in the bundled map. Unknown extensions use `application/octet-stream`
+  without content detection; they are not renamed to `.bin`.
+- A filename without an extension triggers up to 4 KiB of header detection after
+  receiving the complete file. A matching extension is chosen from the same map;
+  unrecognized content uses `.bin` and `application/octet-stream`.
+
+For example, `photo.PNG` becomes a generated `.png` name; a nameless PNG gets
+`.png` too. `archive.zip` keeps `.zip` and uses `application/zip`.
+`data.myformat` keeps `.myformat` and uses `application/octet-stream`.
+The original filename is not used as a storage path, and client-declared MIME
+types are ignored. Upload responses use the shard's mappings, independent of the
+operating system's MIME database. FUD maintains no MIME table or detector of its own.
+
+This is not file validation: HTML and SVG extensions are accepted and served with
+their mapped types, so uploaded content can be active when opened in a browser.
+Applications are responsible for upload policy; do not serve untrusted uploads
+from an origin containing sensitive application data.
+
+The caller must
 provide `max_size` in bytes; the example's 1 MiB limit is not a service default.
 Reading stops after at most `max_size + 1` bytes, so excess data is rejected
 without buffering the entire upload or writing an unlimited file.
 
 Publication uses a hard link on the same filesystem, then removes the temporary
-name. This does not copy image data and cannot overwrite an existing name; a
+name. This does not copy file data and cannot overwrite an existing name; a
 collision raises an error. Both directories must be on the same filesystem.
 Failures close and remove the temporary file; successful saves return the final
 path without requiring a callback or a separate publish operation. Random names

@@ -10,8 +10,8 @@ File Upload Download：功能单一、可独立运行和作为 shard 引用的�
 - 配置仅通过 ENV 在启动时读取，不自行解析 .env/YAML，不增加配置热更新。
 - 固定目录为 STORAGE_DIR/files 和 STORAGE_DIR/tmp，位于同一文件系统；URL_PREFIX 只改变公开 URL。
 - files 内的文件均可下载，不列目录；不增加符号链接、文件名正则或 ASCII 限制。
-- 上传流式写临时文件，按实际字节限制，检查类型后原子发布，不覆盖已有文件。调用者只管理输入 IO。
-- 目前按文件头为 JPEG、PNG、GIF、WebP、AVIF、BMP、TIFF 选择扩展名；其它内容统一保存为 .bin / application/octet-stream，不因类型拒绝上传。文件头识别不是完整有效性验证。
+- 上传流式写临时文件，按实际字节限制后原子发布，不覆盖已有文件。调用者只管理输入 IO。
+- 接受任意文件；MIME 判断委托 crystal-china/mime_guess。有扩展名就保留并只查表，查不到则 MIME 为 application/octet-stream；无扩展名才有限读取文件头，识别后选对应扩展名，仍未知则 .bin / application/octet-stream。忽略客户端 MIME，业务准入由接入方负责。
 - Website 在浏览器把适用的静态图片转为有损 WebP：转换前最多 5 MiB，实际上传最多 2 MiB。FUD 的上限可配置，不写死本站规则。
 - Website 保持单个回环 HTTP 发布端口。Pod 内 Nginx 授权后直接转发上传；FUD 替换 Patchy 后同时负责下载。
 - Website public assets 与文档 Git 仓库共用 public 卷；PG 卷和 FUD 数据卷各自独立。Nginx 配置使用 Podman secret，无配置卷。
@@ -24,8 +24,8 @@ File Upload Download：功能单一、可独立运行和作为 shard 引用的�
 - [x] 标准库流式下载，GET/HEAD、正常 Range、条件请求基线。
 - [x] ENV：HOST、PORT、STORAGE_DIR、URL_PREFIX；固定公开与临时目录。
 - [x] 从 Website 整理纯 Crystal 图片类型检测及测试。
-- [x] 未知或尚无扩展名映射的内容按二进制文件保存，取消 UnsupportedTypeError 和 415 响应；原文件名和扩展名保存策略另行提交。
 - [x] MIME 映射、文件头检测及其单元测试迁移到 crystal-china/mime_guess；来源和许可证在 shard 内维护。
+- [x] 上传调用 MimeGuess.guess，有扩展名就保留，无扩展名才检测文件头并补扩展名；下载响应头接入另行提交。
 - [x] FUD::SavedFile.from_io：有界 IO.copy、失败清理、硬链接原子发布；已提交 f8bf8c6，不是仅在工作树中。
 - [x] Website 浏览器有损 WebP，已用 Chromium/Firefox 验证；未实现服务端预览图。
 - [x] Website 内置 Nginx + Patchy：授权、上传、静态下载已上线并成功试传。
@@ -52,7 +52,7 @@ File Upload Download：功能单一、可独立运行和作为 shard 引用的�
 | 07 | 完成 | 覆盖额外字段、损坏 multipart、epilogue 与请求总大小边界、读取/发布/响应失败后的清理及上传名额恢复；拒绝 Content-Length 未收满就断开的请求。Block 异常时中止 LimitedBody，阻止标准库 ensure 继续读取并保留原异常。 |
 | 08 | 完成 | 有界上传并发，满额立即拒绝；异常/断开释放名额，下载不占上传名额。 |
 | 09 | 完成 | Socket 读写空闲超时和上传总读取期限，覆盖 read/peek/skip；潜在阻塞操作逐次检查，已缓冲路径每 256 个检查点采样，接受上传前强制检查；abort 原异常与字节限额不采样。真实连接验证停发、持续滴流和写入背压。总期限仍不能打断已阻塞读取或内部持续读取 chunk 长度行，超限 1 字节后停发也可能先触发读超时。报告：~/Codex/FUD/deadline-implementation-2026-12-30/RESULTS.md。 |
-| 10 | 完成 | 标准库 MIME 和 nosniff 响应头，不统一设置 CSP；新增附件格式时再按类型评估预览和下载策略，暂不扩大附件白名单。 |
+| 10 | 完成 | 上传 MIME 判断委托 mime_guess，下载暂沿用标准库；保留 nosniff，不统一设置 CSP。任意内容均可上传，接入方负责业务允许列表；主动内容的预览和下载策略另行评估。 |
 | 11 | 完成 | 可配置 Cache-Control、标准库 Last-Modified/ETag/304；默认要求重验证，immutable 仅在仅存不可变文件时配置。 |
 | 12 | 完成 | HEAD 不读取文件主体；单 Range 沿用标准库解析并处理 If-Range；多 Range 忽略并返回普通文件响应，缓存验证仍然有效，不维护自定义 Range parser。普通及单范围下载按声明长度发送，文件提前结束时仅靠 EOF 异常终止连接；真实 TCP 已验证截短、扩展、正常连接复用、下载中断和停读写超时后的句柄释放及后续请求，标准库回退分支不读取文件主体。报告：~/Codex/FUD/download-eof-only-2026-12-30/RESULTS.md。 |
 | 13 | 完成 | SIGTERM 有期限地等待连接，超时关闭并再留一秒清理；spec 覆盖无连接退出、正常上传及部分已发送下载在宽限期内完成、停滞上传强制关闭。连续 SIGTERM/SIGINT 用实际入口独立进程验证，证据见 ~/Codex/FUD/shutdown-gaps-2026-12-30/RESULTS.md；SIGKILL/断电残留临时文件的处理见 README。 |
@@ -74,7 +74,7 @@ File Upload Download：功能单一、可独立运行和作为 shard 引用的�
 ## 后续增强：不阻塞主线
 
 - [ ] 共享上传 watchdog：单独研究用一个 Isolated 执行上下文监控全部活动上传，到期主动中断读取，覆盖持续慢发 chunk 长度行等外层检查无法及时执行的情况。先验证跨线程取消读取、完成/超时竞态、keep-alive 不误伤下一请求、原异常保留、文件和名额清理及监控线程退出；不为每次上传创建线程，不跨线程直接修改 LimitedBody 的非原子状态。现有 deadline 检查先保留。
-- [ ] 附件下载体验：后续决定原始扩展名和下载文件名的处理；本步仅按二进制保存非图片内容，命名策略单独实现，不引入元数据存储。主动内容的下载策略单独确认。
+- [ ] 附件下载体验：后续按实际需求决定是否保留原始下载文件名；当前保留已有扩展名，只有无扩展名且识别失败才补 .bin，不引入元数据存储。主动内容的下载策略单独确认，不实现文件管理 UI。
 - [ ] gzip：GZIP_ENABLED 默认关闭，关闭时不生成或选择副本，不删除旧副本。先做 BMP，SVG 上传策略单独确认；原子生成，仅保留比原文件小的副本。下载核对 gzip;q=0、Vary、Content-Type、HEAD、304、Range，不只判断头中是否出现 gzip。
 - [ ] 去重：先测重复率和收益，候选 SHA-256 在服务端流式计算；不为理论速度引入 XXH3/WASM/C 构建依赖。按实际收到字节去重，不含文件名/mtime，不做视觉相似匹配。
 - [ ] 摘要查询：若采用去重，提供 GET/HEAD 查询，命中返回公开 URL；不公开临时文件或上传者信息，检查摘要格式并限频。接受已知摘要可被用于探测文件存在的边界。

@@ -49,7 +49,6 @@ private class InterruptedUploadBody < IO
   end
 
   def read(slice : Bytes) : Int32
-
     return 0 if slice.empty?
 
     count = @prefix.read(slice)
@@ -92,6 +91,54 @@ private def upload_headers
 end
 
 describe FUD::UploadHandler do
+  it "uses header detection for a file without an extension and preserves the download type" do
+    with_upload_handler do |url|
+      content = "\x89PNG\r\n\x1a\n\x00\x00\x00\x0d"
+      body = upload_body(content).sub("filename=\"test.png\"", "filename=\"picture\"")
+      response = HTTP::Client.post(
+        "#{url}/upload",
+        headers: upload_headers,
+        body: body,
+      )
+      result = JSON.parse(response.body)
+      path = result["url"].as_s
+      download = HTTP::Client.get("#{url}#{path}")
+
+      response.status_code.should eq(201)
+      path.should end_with(".png")
+      result["mime_type"].as_s.should eq("image/png")
+      download.headers["Content-Type"].should eq("image/png")
+      download.body.should eq(content)
+    end
+  end
+
+  it "uses filename MIME mappings without trusting upload content or MIME headers" do
+    with_upload_handler do |url|
+      content = "not an image"
+      filenames = ["photo.PNG", "icon.SVG", "manual.pdf", "archive.ZIP", "report.docx", "table.xlsx",
+                   "video.mp4", "audio.flac", "photo.avif", "notes.txt", "backup.tar.gz", "backup.zst",
+                   "archive.fud-unknown", "no-extension", ""]
+
+      filenames.each do |filename|
+        body = upload_body(content).sub("filename=\"test.png\"", "filename=\"#{filename}\"")
+        response = HTTP::Client.post(
+          "#{url}/upload",
+          headers: upload_headers,
+          body: body,
+        )
+        result = JSON.parse(response.body)
+        extension = File.extname(filename).downcase
+        mime_type = MimeGuess::MIME_TYPES[extension]? || "application/octet-stream"
+        extension = ".bin" if extension.empty?
+        path = result["url"].as_s
+
+        response.status_code.should eq(201)
+        File.extname(path).should eq(extension)
+        result["mime_type"].as_s.should eq(mime_type)
+      end
+    end
+  end
+
   it "preserves accepted files and propagates success response write failures" do
     {IO::TimeoutError.new("Response timed out"), ArgumentError.new("Response failed")}.each do |failure|
       with_upload_handler do |_, directory|
@@ -319,7 +366,7 @@ describe FUD::UploadHandler do
       context.response.status_code.should eq(413)
       context.response.headers["Connection"].should eq("close")
       source.pos.should be < body.bytesize
-      output.to_s.should contain("Image exceeds 1024 bytes")
+      output.to_s.should contain("File exceeds 1024 bytes")
       Dir.glob(File.join(directory, "files", "**", "*.png")).should be_empty
       Dir.children(File.join(directory, "tmp")).should be_empty
     end

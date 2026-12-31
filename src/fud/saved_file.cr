@@ -9,21 +9,11 @@ module FUD
     class TooLargeError < Exception
     end
 
-    private EXTENSIONS = {
-      "image/jpeg" => "jpg",
-      "image/png"  => "png",
-      "image/gif"  => "gif",
-      "image/webp" => "webp",
-      "image/avif" => "avif",
-      "image/bmp"  => "bmp",
-      "image/tiff" => "tiff",
-    }
-
     private def initialize(@path, @size, @mime_type)
     end
 
     # The caller owns the source IO; only fully received, accepted files are published.
-    def self.from_io(source : IO, *, directory : String, max_size : Int) : self
+    def self.from_io(source : IO, *, directory : String, max_size : Int, filename : String = "") : self
       raise ArgumentError.new("Maximum upload size must be positive") if max_size <= 0
 
       file = File.tempfile(prefix: Random::Secure.hex(16), suffix: nil, dir: File.join(directory, "tmp"))
@@ -31,20 +21,27 @@ module FUD
       begin
         size = IO.copy(source, file, max_size.to_i64 + 1)
 
-        raise TooLargeError.new("Image exceeds #{max_size} bytes") if size > max_size
+        raise TooLargeError.new("File exceeds #{max_size} bytes") if size > max_size
 
-        file.rewind
+        extension = File.extname(filename).downcase
 
-        mime_type = MimeGuess.from_io?(file)
+        file.rewind if extension.empty?
 
-        extension = EXTENSIONS[mime_type]? if mime_type
+        mime_type = MimeGuess.guess(
+          filename,
+          io: file,
+        )
 
-        unless mime_type && extension
-          mime_type = "application/octet-stream"
-          extension = "bin"
+        # 只有文件名没有扩展名时，才按猜测类型补充扩展名。
+        if extension.empty?
+          extension = if mime_type == MimeGuess::FALLBACK_MIME_TYPE
+                        ".bin"
+                      else
+                        MimeGuess::MIME_TYPES.key_for(mime_type)
+                      end
         end
 
-        name = "#{File.basename(file.path)}.#{extension}"
+        name = "#{File.basename(file.path)}#{extension}"
         parent = File.join(directory, "files", name[0].to_s, name[1].to_s, name[2].to_s)
         create_directory(parent)
         path = File.join(parent, name)

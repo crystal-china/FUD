@@ -75,7 +75,12 @@ module FUD
       HTTP::FormData.parse(context.request) do |part|
         raise ArgumentError.new("Expected one file field") unless part.name == "file" && part.filename && upload.nil?
 
-        upload = SavedFile.from_io(part.body, directory: @directory, max_size: @max_size)
+        upload = SavedFile.from_io(
+          part.body,
+          directory: @directory,
+          max_size: @max_size,
+          filename: part.filename.not_nil!,
+        )
       rescue ex
         # 阻止标准库 ensure 在上传失败后继续读取请求体，并保留原异常。
         limited_body.abort(ex)
