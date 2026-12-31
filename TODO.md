@@ -3,7 +3,7 @@
 ## 目标与边界
 
 File Upload Download：功能单一、可独立运行和作为 shard 引用的流式文件服务。
-使用 Crystal 标准库，不引入 Kemal、libmagic、数据库、Redis、UI、文件管理器、自动删除或 S3 适配。
+使用 Crystal 标准库及 mime_guess，不引入 Kemal、libmagic、数据库、Redis、UI、文件管理器、自动删除或 S3 适配。
 遇到具体缺口才参考其他项目，不维护通用框架 fork；移植代码前核对来源和许可证，不把 GPL/AGPL 代码直接放入 MIT 项目。
 
 - 默认不鉴权，不要求 Cookie、CSRF、授权接口或 Nginx。Website 在统一入口自行验证登录和 CSRF。
@@ -24,6 +24,7 @@ File Upload Download：功能单一、可独立运行和作为 shard 引用的�
 - [x] 标准库流式下载，GET/HEAD、正常 Range、条件请求基线。
 - [x] ENV：HOST、PORT、STORAGE_DIR、URL_PREFIX；固定公开与临时目录。
 - [x] 从 Website 整理纯 Crystal 图片类型检测及测试。
+- [x] MIME 映射、文件头检测及其单元测试迁移到 crystal-china/mime_guess；来源和许可证在 shard 内维护。
 - [x] FUD::SavedFile.from_io：有界 IO.copy、失败清理、硬链接原子发布；已提交 f8bf8c6，不是仅在工作树中。
 - [x] Website 浏览器有损 WebP，已用 Chromium/Firefox 验证；未实现服务端预览图。
 - [x] Website 内置 Nginx + Patchy：授权、上传、静态下载已上线并成功试传。

@@ -11,3 +11,7 @@ targets:
 crystal: '>= 1.22.2'
 
 license: MIT
+
+dependencies:
+  mime_guess:
+    github: crystal-china/mime_guess

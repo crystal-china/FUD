@@ -38,7 +38,7 @@ module FUD
 
         file.rewind
 
-        mime_type = ImageType.detect(file)
+        mime_type = MimeGuess.from_io?(file)
 
         extension = EXTENSIONS[mime_type]? if mime_type
 

@@ -6,7 +6,12 @@ other upload types are planned. No framework or database is required.
 
 ## Usage
 
-Requires Crystal 1.22.2 or later. No shards are needed.
+Requires Crystal 1.22.2 or later. Run `shards install` to install `mime_guess`.
+
+For local co-development before publishing the shard, use an ignored
+`shard.override.yml` pointing `mime_guess` to `../mime_guess`. Do not commit a
+lockfile containing this local path. After publishing, remove the override and
+run `shards update mime_guess` to generate the Git-based lockfile.
 
 ```sh
 shards build

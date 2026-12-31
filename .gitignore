@@ -2,6 +2,7 @@
 !/docs/benchmarks.md
 !/docs/alpine-gc-investigation.md
 /lib/
+/shard.override.yml
 /bin/
 /data/
 /.shards/

@@ -1,7 +1,7 @@
 require "http/server"
+require "mime_guess"
 require "./fud/version"
 require "./fud/download_handler"
-require "./fud/image_type"
 require "./fud/saved_file"
 require "./fud/limited_body"
 require "./fud/upload_handler"
