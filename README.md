@@ -38,9 +38,10 @@ Configure the service through environment variables, read once at startup:
 The file limit must be positive. The entire multipart body is limited to the file
 limit plus 128 KiB for headers, boundaries and other multipart overhead.
 
-The storage root must exist; its fixed `files/` and `tmp/` subdirectories are
-created on startup if missing. Files inside `files/`, including subdirectories,
-are public; `tmp/` is private.
+The storage root and its fixed `files/` and `tmp/` subdirectories are created on
+startup if missing, including any missing parent directories. Startup fails if
+the path cannot be created, for example because of permissions or an existing
+file. Files inside `files/`, including subdirectories, are public; `tmp/` is private.
 Keep storage writable only by the service and trusted administrators.
 
 For example, `URL_PREFIX=/images bin/fud` serves
@@ -145,7 +146,8 @@ puts upload.size      # Actual bytes received.
 puts upload.mime_type # Detected MIME type.
 ```
 
-The storage root's `tmp/` and `files/` directories must already exist. The helper
+When using this helper without `FUD.server`, the storage root's `tmp/` and `files/`
+directories must already exist. The helper
 streams into a private temporary file, checks the actual size and detected type,
 then closes and publishes the complete file under a generated name. The caller
 does not manage temporary files and remains responsible only for the source IO.
@@ -165,6 +167,57 @@ path without requiring a callback or a separate publish operation. Random names
 are distributed over three prefix directories, created only when needed.
 
 ## Development
+
+### Container
+
+```sh
+# Build locally without publishing (run on an AMD64 Linux host).
+IMAGE=localhost/fud bash scripts/build_images.sh amd64
+podman run --rm --name fud -p 127.0.0.1:8080:8080 \
+  -e HOST=0.0.0.0 -e STORAGE_DIR=/app/data \
+  -e PUBLIC_BASE_URL=http://127.0.0.1:8080 \
+  -v fud_data:/app/data localhost/fud:latest-amd64
+```
+
+The shared packager creates a scratch image containing the static binary, CA
+certificates and timezone data. It does not set a container USER; use rootless
+Podman as usual. FUD creates its storage root and subdirectories on startup.
+Reuse the same named volume on upgrade to preserve uploaded files.
+In a shared Pod, keep HOST=127.0.0.1 and publish only the gateway port, not FUD's port.
+The image has no shell, curl, TLS listener or operating-system tools.
+Terminate HTTPS at your proxy.
+
+The pinned `build_scripts` submodule compiles and packages the binaries. AMD64 is
+compiled natively; ARM64 is cross-compiled on the host and linked in the target environment.
+ARM64 linking needs an already configured binfmt/QEMU environment. Each binary is
+packaged by `build_scripts/bin/crystal_package_image`; FUD has no separate Containerfile.
+Pass service settings through Podman or Quadlet environment variables.
+
+```sh
+git submodule update --init build_scripts
+bash scripts/build_images.sh           # Both architectures, local only.
+bash scripts/build_images.sh arm64     # One architecture, local only.
+
+podman login ghcr.io
+bash scripts/crystal_publish_image.sh          # Publish latest.
+bash scripts/crystal_publish_image.sh 0.1.0    # Publish 0.1.0, not latest.
+```
+
+The publishing script builds both architectures, assembles a manifest, and pushes
+`ghcr.io/crystal-china/fud:VERSION` only after both builds succeed. `IMAGE` overrides
+the destination repository. Set `REGISTRY_AUTH_FILE` if using a persistent custom
+Podman authfile. After the first GHCR publication, make the package public to allow
+anonymous deployment pulls.
+
+Website's Quadlet can use one address on either architecture:
+
+```ini
+Image=ghcr.io/crystal-china/fud:latest
+```
+
+The current build still uses Alpine/musl without the experimental GC patch. See
+[the GC investigation](docs/alpine-gc-investigation.md) for the known performance
+differences; this publishing workflow does not resolve them.
 
 ```sh
 crystal spec

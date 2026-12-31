@@ -58,8 +58,8 @@ File Upload Download：功能单一、可独立运行和作为 shard 引用的�
 | 15 | 完成 | WORKERS 控制独立入口并行度，默认运行时 CPU 数；shard 构造不调整宿主上下文，已补测试；真实关闭实验使用 WORKERS=2/4，并核实关闭与请求处理的线程不同。 |
 | 16 | 完成 | 最小启动/上传/错误/退出日志，无图片内容或敏感凭据；LOG_LEVEL 控制详细程度。 |
 | 17 | 完成 | scripts/benchmark.cr 提供纯下载/20% 上传混合负载、吞吐和 p95/p99；README 记录 CPU/RSS/FD 测量方式，不宣称线上性能。 |
-| 18 | 待做 | AMD64 静态镜像，空数据卷、非 root 权限和重建后持久化。 |
-| 19 | 待做 | ARM64 静态构建和多架构发布脚本；未具备构建环境则明确记录未验证，不声称已发布。 |
+| 18 | 完成 | 使用 build_scripts/bin/crystal_package_image 通用 scratch 打包，不固定容器 USER；FUD 自动初始化存储目录。AMD64/ARM64 已验证缺失目录自动创建、上传下载、空命名卷及重建容器后持久化。 |
+| 19 | 进行中 | build_scripts 固定为子模块，复用 AMD64 编译、ARM64 交叉编译及通用打包；FUD 无独立 Containerfile。双架构本地构建和 manifest 验证通过，ARM64 为 QEMU，未在 Pi 实机验证。crystal_publish_image.sh 一键发布，失败分支隔离验证通过，未实际推送 GHCR，未引入实验 GC 补丁。记录：~/Codex/FUD/release-shared-package-2026-12-31/RESULTS.md。 |
 | 20 | 待做 | Website 解析 FUD 响应，保留粘贴/WebP/草稿/占位符/错误行为。 |
 | 21 | 待做 | 内置 Nginx 上传和下载转发 FUD，不再读取 Patchy 宿主机目录；保留真实 IP、限频、授权和 2176 KiB 请求上限。 |
 | 22 | 待做 | Quadlet 替换 Patchy，独立上传卷，无额外宿主端口；PG 5432 暂时保留。 |
