@@ -169,6 +169,7 @@ Files are stored unchanged, including empty files. MIME guessing is delegated to
   without content detection; they are not renamed to `.bin`.
   Consecutive known suffixes such as `.tar.gz` or `.pdf.zip` are kept together;
   MIME lookup still uses the last extension. Collection stops at an unknown suffix.
+  Extensions over 64 bytes (including dots) are rejected with HTTP 400, not truncated.
 - A filename without an extension triggers up to 4 KiB of header detection after
   receiving the complete file. A matching extension is chosen from the same map;
   unrecognized content uses `.bin` and `application/octet-stream`.

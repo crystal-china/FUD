@@ -29,6 +29,10 @@ module FUD
           filename,
           io: file,
         )
+
+        # 为随机存储名留出空间，拒绝过长的单后缀和复合后缀。
+        raise ArgumentError.new("File extension exceeds 64 bytes") if extension.bytesize > 64
+
         name = "#{File.basename(file.path)}#{extension}"
         parent = File.join(directory, "files", name[0].to_s, name[1].to_s, name[2].to_s)
         create_directory(parent)

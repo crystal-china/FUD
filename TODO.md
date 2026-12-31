@@ -27,6 +27,7 @@ File Upload Download：功能单一、可独立运行和作为 shard 引用的�
 - [x] MIME 映射、文件头检测及其单元测试迁移到 crystal-china/mime_guess；来源和许可证在 shard 内维护。
 - [x] 上传调用 MimeGuess.guess，下载按保存的扩展名调用 MimeGuess.from_filename?；FUD 仅测试保存、清理和 HTTP 响应的一致性。
 - [x] mime_guess 返回扩展名和 MIME；随机存储名保留从右向左连续已知的复合后缀，MIME 仍按最后一个后缀查询。
+- [x] FUD 保存时限制扩展名最多 64 字节（含点号），超限返回 400 并清理临时文件，不截断或增加配置。
 - [x] FUD::SavedFile.from_io：有界 IO.copy、失败清理、硬链接原子发布；已提交 f8bf8c6，不是仅在工作树中。
 - [x] Website 浏览器有损 WebP，已用 Chromium/Firefox 验证；未实现服务端预览图。
 - [x] Website 内置 Nginx + Patchy：授权、上传、静态下载已上线并成功试传。

@@ -26,6 +26,22 @@ end
 private PNG_HEADER = "\x89PNG\r\n\x1a\n\x00\x00\x00\x0d"
 
 describe FUD::SavedFile do
+  it "accepts a 64-byte extension" do
+    with_upload_directory do |directory|
+      extension = ".#{"a" * 63}"
+      upload = FUD::SavedFile.from_io(
+        IO::Memory.new("content"),
+        directory: directory,
+        max_size: 1024,
+        filename: "file#{extension}",
+      )
+
+      File.extname(upload.path).should eq(extension)
+      File.read(upload.path).should eq("content")
+      Dir.children(File.join(directory, "tmp")).should be_empty
+    end
+  end
+
   it "uses the shard's compound suffixes without keeping ordinary dotted basenames" do
     with_upload_directory do |directory|
       filenames = {

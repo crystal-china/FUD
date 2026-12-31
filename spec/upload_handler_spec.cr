@@ -91,6 +91,25 @@ private def upload_headers
 end
 
 describe FUD::UploadHandler do
+  it "rejects extensions over 64 bytes without leaving files" do
+    with_upload_handler do |url, directory|
+      filenames = {"file.#{"a" * 64}", "file#{".png" * 17}", "file.#{"中" * 22}"}
+
+      filenames.each do |filename|
+        body = upload_body("content").sub("filename=\"test.png\"", "filename=\"#{filename}\"")
+        response = HTTP::Client.post(
+          "#{url}/upload",
+          headers: upload_headers,
+          body: body,
+        )
+
+        response.status_code.should eq(400)
+        Dir.children(File.join(directory, "tmp")).should be_empty
+        Dir.children(File.join(directory, "files")).should be_empty
+      end
+    end
+  end
+
   it "uses header detection for a file without an extension and preserves the download type" do
     with_upload_handler do |url|
       content = "\x89PNG\r\n\x1a\n\x00\x00\x00\x0d"
