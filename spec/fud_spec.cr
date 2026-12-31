@@ -127,6 +127,42 @@ describe FUD do
     end
   end
 
+  it "allows inline media and serves other files as attachments for GET, HEAD and Range" do
+    extensions = {
+      ".jpg" => "inline", ".png" => "inline", ".gif" => "inline",
+      ".webp" => "inline", ".avif" => "inline", ".bmp" => "inline", ".tiff" => "inline",
+      ".mp3" => "inline", ".mp4" => "inline",
+      ".html" => "attachment", ".svg" => "attachment", ".xml" => "attachment",
+      ".js" => "attachment", ".pdf" => "attachment", ".zip" => "attachment",
+      ".docx" => "attachment", ".txt" => "attachment", ".unknown" => "attachment",
+    }
+
+    extensions.each do |extension, disposition|
+      with_fud do |url, directory|
+        path = File.join(directory, "files", "disposition#{extension}")
+        File.write(path, "file content")
+
+        {
+          {"GET", HTTP::Headers.new, 200},
+          {"HEAD", HTTP::Headers.new, 200},
+          {"GET", HTTP::Headers{"Range" => "bytes=0-2"}, 206},
+        }.each do |method, headers, status|
+          response = HTTP::Client.exec(
+            method,
+            "#{url}/files/disposition#{extension}",
+            headers: headers,
+          )
+
+          response.status_code.should eq(status)
+          response.headers["Content-Disposition"].should eq(disposition)
+          response.headers["X-Content-Type-Options"].should eq("nosniff")
+        end
+      ensure
+        File.delete?(path) if path
+      end
+    end
+  end
+
   it "does not use operating system or registered MIME types for existing files" do
     with_fud do |url, directory|
       File.write(File.join(directory, "files", "archive.fud-unknown"), "zip content")

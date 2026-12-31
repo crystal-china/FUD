@@ -184,8 +184,13 @@ types are ignored. Upload responses and downloads use the shard's mappings,
 independent of the operating system's MIME database. FUD maintains no MIME table
 or detector of its own.
 
-This is not file validation: HTML and SVG extensions are accepted and served with
-their mapped types, so uploaded content can be active when opened in a browser.
+Downloads set `Content-Disposition: inline` for JPEG, PNG, GIF, WebP, AVIF, BMP,
+TIFF and audio/video MIME types. All other types, including HTML, SVG, XML,
+JavaScript, PDF and unknown files, use `attachment`. GET, HEAD and Range responses
+use the same policy. This does not change stored filenames or preserve original
+download names, and does not introduce a preview/download query parameter.
+
+This is not file validation: types are guessed, not verified or sanitized.
 Applications are responsible for upload policy; do not serve untrusted uploads
 from an origin containing sensitive application data.
 

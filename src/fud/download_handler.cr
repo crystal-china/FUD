@@ -49,7 +49,7 @@ module FUD
     end
 
     private def serve_file_full(context, file, file_info)
-      set_content_type(context)
+      set_download_headers(context)
       context.response.status_code = 200
       context.response.content_length = file_info.size
 
@@ -63,7 +63,7 @@ module FUD
     end
 
     private def serve_file_range(context, file, range_header, file_info)
-      set_content_type(context)
+      set_download_headers(context)
 
       header = range_header.lchop?("bytes=")
       ranges = header.try do |value|
@@ -95,9 +95,14 @@ module FUD
       end
     end
 
-    # 标准库会先按系统数据库设置类型；发送正文前改用 mime_guess 的映射。
-    private def set_content_type(context) : Nil
-      context.response.content_type = MimeGuess.from_filename?(URI.decode(context.request.path)) || MimeGuess::FALLBACK_MIME_TYPE
+    # 统一下载类型和打开方式：位图、音视频允许直接展示，其他内容按附件下载。
+    private def set_download_headers(context) : Nil
+      mime_type = MimeGuess.from_filename?(URI.decode(context.request.path)) || MimeGuess::FALLBACK_MIME_TYPE
+      display_inline = mime_type.in?({"image/jpeg", "image/png", "image/gif", "image/webp", "image/avif", "image/bmp", "image/tiff"}) ||
+                       mime_type.starts_with?("audio/") || mime_type.starts_with?("video/")
+
+      context.response.content_type = mime_type
+      context.response.headers["Content-Disposition"] = display_inline ? "inline" : "attachment"
     end
 
     private def copy_file(context, file, size)
