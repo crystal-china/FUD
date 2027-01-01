@@ -98,10 +98,17 @@ module FUD
     # 统一下载类型和打开方式：位图、音视频允许直接展示，其他内容按附件下载。
     private def set_download_headers(context) : Nil
       mime_type = MimeGuess.from_filename?(URI.decode(context.request.path)) || MimeGuess::FALLBACK_MIME_TYPE
-      display_inline = mime_type.in?({"image/jpeg", "image/png", "image/gif", "image/webp", "image/avif", "image/bmp", "image/tiff"}) ||
-                       mime_type.starts_with?("audio/") || mime_type.starts_with?("video/")
-
       context.response.content_type = mime_type
+
+      display_inline = mime_type.in?(
+        {
+          "image/jpeg", "image/png",
+          "image/gif", "image/webp",
+          "image/avif", "image/bmp",
+          "image/tiff",
+        }) || mime_type.starts_with?("audio/") ||
+                       mime_type.starts_with?("video/")
+
       context.response.headers["Content-Disposition"] = display_inline ? "inline" : "attachment"
     end
 

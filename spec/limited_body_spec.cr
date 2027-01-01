@@ -105,9 +105,9 @@ describe FUD::LimitedBody do
 
       expect_raises(IO::TimeoutError) do
         case operation
-        when "read" then limited.read(Bytes.new(1))
+        when "read"                   then limited.read(Bytes.new(1))
         when "peek", "read_then_peek" then limited.peek
-        when "skip" then limited.skip(3)
+        when "skip"                   then limited.skip(3)
         end
       end
 
@@ -229,7 +229,6 @@ describe FUD::LimitedBody do
         calls = {source.reads, source.peeks, source.skips}
 
         raise failure
-
       end
     end
 

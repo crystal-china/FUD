@@ -165,11 +165,11 @@ private class ParallelShutdownCloser
 
   def result : Bool
     value = select
-            when received = @result.receive
-              received
-            when timeout(4.seconds)
-              raise "Shutdown did not finish"
-            end
+    when received = @result.receive
+      received
+    when timeout(4.seconds)
+      raise "Shutdown did not finish"
+    end
     @context.wait
 
     raise value if value.is_a?(Exception)
@@ -195,11 +195,11 @@ private def with_parallel_shutdown_upload(&)
   socket.flush
 
   request_thread = select
-                   when thread = fixture.observer.started.receive
-                     thread
-                   when timeout(2.seconds)
-                     raise "Request did not start"
-                   end
+  when thread = fixture.observer.started.receive
+    thread
+  when timeout(2.seconds)
+    raise "Request did not start"
+  end
   deadline = Time.instant + 1.second
 
   while Dir.children(File.join(fixture.directory, "tmp")).empty? && Time.instant < deadline
@@ -234,11 +234,11 @@ describe "parallel connection shutdown" do
     request_thread = fixture.observer.started.receive
 
     first_bytes = select
-                  when count = fixture.observer.download_started.receive
-                    count
-                  when timeout(2.seconds)
-                    raise "Download did not start"
-                  end
+    when count = fixture.observer.download_started.receive
+      count
+    when timeout(2.seconds)
+      raise "Download did not start"
+    end
 
     first_bytes.should be > 0
     first_bytes.should be < content.bytesize
