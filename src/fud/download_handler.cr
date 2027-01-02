@@ -10,8 +10,6 @@ module FUD
     end
 
     def call(context : HTTP::Server::Context) : Nil
-      return call_next(context) unless context.request.path.starts_with?("#{@download_prefix}/")
-
       context.response.headers["X-Content-Type-Options"] = "nosniff"
       super
     end

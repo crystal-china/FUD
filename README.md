@@ -88,10 +88,10 @@ After editing only its environment file, restart the service.
 - Filenames are handled by the standard library, without custom character or
   length restrictions. Subdirectories, URL-encoded names and hidden files inside
   the public directory can be accessed; directory listing is disabled.
-- Download requests outside the configured prefix return `404`.
-- Download routes match and remove the configured prefix; the standard library
-  handles file path decoding and normalization.
-- Other methods under that prefix return `405` with `Allow: GET, HEAD`.
+- Downloads accept paths with or without the configured prefix: `/files/photo.png`
+  and `/photo.png` both read the same public file when the prefix is `/files`.
+  The standard library handles file path decoding and normalization.
+- Other methods on download paths return `405` with `Allow: GET, HEAD`.
 - Existing `.gz` copies use the standard library's precompressed-file handling;
   automatic SVG/BMP gzip generation is not implemented yet.
 

@@ -25,7 +25,7 @@ File Upload Download：功能单一、可独立运行和作为 shard 引用的�
 - [x] ENV：HOST、PORT、STORAGE_DIR、DOWNLOAD_PREFIX；固定公开与临时目录。
 - [x] DOWNLOAD_PREFIX 未设置时默认 /files；显式空值、空白或 / 使用根路径。配置只在启动时规范化，磁盘只公开 files 子目录，上传接口保持 /upload。
 - [x] DOWNLOAD_BASE_URL 启动时使用标准库 URI.normalize 规范化完整地址，再移除尾部斜杠；未设置和空值仍返回相对路径。
-- [x] 下载路由只匹配和剥离 URL 前缀；路径解码、规范化交给标准库，不增加自定义重定向处理。
+- [x] 下载前缀作为可选别名，带前缀和不带前缀都可读取同一公开文件；路径解码、规范化交给标准库，不增加自定义重定向处理。
 - [x] 从 Website 整理纯 Crystal 图片类型检测及测试。
 - [x] MIME 映射、文件头检测及其单元测试迁移到 crystal-china/mime_guess；来源和许可证在 shard 内维护。
 - [x] 上传调用 MimeGuess.guess，下载按保存的扩展名调用 MimeGuess.from_filename?；FUD 仅测试保存、清理和 HTTP 响应的一致性。

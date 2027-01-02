@@ -298,21 +298,14 @@ describe FUD do
   it "returns 404 unless the request identifies a public file" do
     with_fud do |url, directory|
       temporary_path = File.join(directory, "tmp", "pending.png")
-      other_directory = File.join(directory, "files-backup")
-      other_path = File.join(other_directory, "sample.png")
-      Dir.mkdir(other_directory)
       File.write(temporary_path, "pending")
-      File.write(other_path, "backup")
 
-      paths = {"/", "/files/", "/files/missing.png", "/private.txt", "/tmp/pending.png",
-               "/files-backup/sample.png"}
+      paths = {"/", "/files/", "/files/missing.png", "/private.txt", "/tmp/pending.png"}
       paths.each do |path|
         HTTP::Client.get("#{url}#{path}").status_code.should eq(404)
       end
     ensure
       File.delete(temporary_path) if temporary_path && File.exists?(temporary_path)
-      File.delete(other_path) if other_path && File.exists?(other_path)
-      Dir.delete(other_directory) if other_directory && Dir.exists?(other_directory)
     end
   end
 
@@ -332,11 +325,27 @@ describe FUD do
 
       response.status_code.should eq(200)
       response.body.should eq("\x89PNG\r\n\x1a\n")
-      {"/files/sample.png", "/images-backup/sample.png"}.each do |path|
-        HTTP::Client.get("#{url}#{path}").status_code.should eq(404)
-      end
+      HTTP::Client.get("#{url}/files/sample.png").status_code.should eq(404)
       File.exists?(File.join(directory, "files", "sample.png")).should be_true
       Dir.exists?(File.join(directory, "images")).should be_false
+    end
+  end
+
+  it "serves the same public file with or without the download prefix" do
+    with_fud do |url|
+      {"/files/sample.png", "/sample.png"}.each do |path|
+        response = HTTP::Client.get("#{url}#{path}")
+
+        response.status_code.should eq(200)
+        response.body.should eq("\x89PNG\r\n\x1a\n")
+        response.headers["X-Content-Type-Options"].should eq("nosniff")
+
+        head = HTTP::Client.head("#{url}#{path}")
+
+        head.status_code.should eq(200)
+        head.body.should be_empty
+        head.headers["Content-Length"].should eq(response.body.bytesize.to_s)
+      end
     end
   end
 
