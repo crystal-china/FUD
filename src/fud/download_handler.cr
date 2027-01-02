@@ -16,7 +16,7 @@ module FUD
 
     protected def request_path(path : String) : String
       # 标准库已解码 URL，并会在剥离前缀后规范化文件路径。
-      path.lchop(@download_prefix)
+      @download_prefix.empty? ? path : path.lchop(@download_prefix)
     end
 
     private def serve_file_with_cache(context, file_info, file_path)
