@@ -29,8 +29,7 @@ Configure the service through environment variables, read once at startup:
 | `HOST` | `127.0.0.1` | Listen address |
 | `PORT` | `8080` | Listen port |
 | `STORAGE_DIR` | `./data` | Storage root |
-| `DOWNLOAD_PREFIX` | `/files` | Download URL path prefix, such as `/images`; an explicit empty value or `/` serves downloads at the root |
-| `DOWNLOAD_BASE_URL` | unset | Optional base URL for returned download URLs, e.g. `https://files.example.com`; may include a port and path |
+| `DOWNLOAD_BASE_URL` | unset | Optional public download base URL, e.g. `https://files.example.com` or `https://example.com/files`; its path supplies the optional download prefix |
 | `MAX_UPLOAD_SIZE` | `5242880` | Maximum actual file size in bytes |
 | `MAX_UPLOADS` | `16` | Concurrent uploads; excess requests receive `503` without queuing |
 | `READ_TIMEOUT` | `30` | Socket read inactivity timeout, seconds |
@@ -49,27 +48,26 @@ the path cannot be created, for example because of permissions or an existing
 file. Files inside `files/`, including subdirectories, are public; `tmp/` is private.
 Keep storage writable only by the service and trusted administrators.
 
-For example, `DOWNLOAD_PREFIX=/images bin/fud` serves
-`./data/files/photo.png` at `/images/photo.png`. The prefix is a URL path, not a
-directory or full URL. A missing leading slash is added and trailing slashes are
-removed; `images` and `/images/` both use `/images`. Surrounding whitespace is
-trimmed and the configured path is normalized once at startup. An unset
-`DOWNLOAD_PREFIX` uses `/files`. An explicit empty value, whitespace-only value or `/`
-serves downloads at the root: `./data/files/photo.png` becomes `/photo.png`.
-Storage directories do not change; `/upload` remains reserved for the upload API.
-A blank `DOWNLOAD_BASE_URL` is treated as unset. Otherwise surrounding whitespace
-is removed, the standard library's `URI.normalize` is applied once at startup,
-and trailing slashes are removed. Use a valid HTTP(S) base URL; normalization does
-not enforce an HTTP(S) scheme.
-Changing it does not move files or preserve the previous
-URL prefix. Restart to apply changes.
+`DOWNLOAD_BASE_URL` is the only download URL setting. For example,
+`DOWNLOAD_BASE_URL=https://example.com/files` returns URLs such as
+`https://example.com/files/a/b/c/example.png`. FUD extracts `/files` at startup;
+both `/files/a/b/c/example.png` and `/a/b/c/example.png` read the same stored file.
+This works whether a reverse proxy preserves or strips the public path prefix.
+
+When the setting is unset or blank, downloads use the root and upload responses
+return relative paths such as `/a/b/c/example.png`. Storage directories do not
+change; `/upload` remains reserved for the upload API.
+Surrounding whitespace is removed, the standard library's `URI.normalize` is
+applied once at startup, and trailing slashes are removed. Use a valid HTTP(S)
+base URL; normalization does not enforce an HTTP(S) scheme.
+Changing it does not move files. Restart to apply changes.
 
 For a Quadlet container, add settings under `[Container]`:
 
 ```ini
 [Container]
 Environment=STORAGE_DIR=/data
-Environment=DOWNLOAD_PREFIX=/images
+Environment=DOWNLOAD_BASE_URL=https://files.example.com
 ```
 
 Use `EnvironmentFile=` instead if preferred; the application does not parse `.env`
@@ -78,7 +76,8 @@ After editing only its environment file, restart the service.
 
 ## API
 
-- `GET <DOWNLOAD_PREFIX>/<path>` downloads a file; with `DOWNLOAD_PREFIX=/`, use `GET /<path>`.
+- `GET /<path>` downloads a file; the path portion of `DOWNLOAD_BASE_URL` is also
+  accepted as an optional prefix.
   `HEAD` returns its headers without a body.
 - Single byte ranges are supported. Multiple ranges are ignored and use a normal
   full-file response; conditional requests can still return `304`.
@@ -88,8 +87,8 @@ After editing only its environment file, restart the service.
 - Filenames are handled by the standard library, without custom character or
   length restrictions. Subdirectories, URL-encoded names and hidden files inside
   the public directory can be accessed; directory listing is disabled.
-- Downloads accept paths with or without the configured prefix: `/files/photo.png`
-  and `/photo.png` both read the same public file when the prefix is `/files`.
+- Downloads accept paths with or without the derived prefix: `/files/photo.png`
+  and `/photo.png` both read the same public file when the base URL ends in `/files`.
   The standard library handles file path decoding and normalization.
 - Other methods on download paths return `405` with `Allow: GET, HEAD`.
 - Existing `.gz` copies use the standard library's precompressed-file handling;
@@ -113,7 +112,7 @@ abort body reads without draining the remainder. Error responses close the
 connection; successful uploads retain normal keep-alive behavior.
 
 With `DOWNLOAD_BASE_URL`, `url` is a complete download URL. Without it, `url` is
-a path such as `/files/a/b/c/example.png`. Uploads work in both cases.
+a path such as `/a/b/c/example.png`. Uploads work in both cases.
 
 ```sh
 DOWNLOAD_BASE_URL=https://files.example.com bin/fud

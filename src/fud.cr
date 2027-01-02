@@ -9,7 +9,6 @@ require "./fud/server"
 
 module FUD
   DEFAULT_STORAGE_DIR      = "./data"
-  DEFAULT_DOWNLOAD_PREFIX  = "/files"
   DEFAULT_MAX_UPLOAD_SIZE  = 5_i64 * 1024 * 1024
   DEFAULT_REQUEST_OVERHEAD = 128_i64 * 1024
   DEFAULT_MAX_UPLOADS      = 16
@@ -21,7 +20,6 @@ module FUD
   def self.server(
     directory : String,
     *,
-    download_prefix : String = DEFAULT_DOWNLOAD_PREFIX,
     download_base_url : String? = nil,
     max_upload_size : Int64 = DEFAULT_MAX_UPLOAD_SIZE,
     max_uploads : Int32 = DEFAULT_MAX_UPLOADS,
@@ -30,10 +28,12 @@ module FUD
     write_timeout : Time::Span = DEFAULT_WRITE_TIMEOUT,
     cache_control : String = DEFAULT_CACHE_CONTROL,
   ) : Server
-    # 空字符串，"" " " 或 "/", download_prefix 都是 "", 其他就是正常规范化，额外移除尾部的 /
-    download_prefix = Path.posix(download_prefix.strip).expand("/").to_s.rstrip('/')
+    download_prefix = ""
     download_base_url = download_base_url.try do |value|
-      URI.parse(value.strip).normalize.to_s.rstrip('/')
+      uri = URI.parse(value.strip).normalize
+      download_prefix = URI.decode(uri.path).rstrip('/')
+
+      uri.to_s.rstrip('/')
     end
 
     {"files", "tmp"}.each do |name|
@@ -44,7 +44,6 @@ module FUD
     handlers << UploadHandler.new(
       directory,
       download_base_url: download_base_url,
-      download_prefix: download_prefix,
       max_size: max_upload_size,
       max_uploads: max_uploads,
       upload_timeout: upload_timeout,

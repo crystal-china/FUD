@@ -63,7 +63,7 @@ private class InterruptedUploadBody < IO
   end
 end
 
-private def with_upload_handler(*, max_size = 1024_i64, max_uploads = FUD::DEFAULT_MAX_UPLOADS, download_base_url : String? = nil, download_prefix : String = "/files", &)
+private def with_upload_handler(*, max_size = 1024_i64, max_uploads = FUD::DEFAULT_MAX_UPLOADS, download_base_url : String? = nil, &)
   directory = File.tempname("fud-http-upload")
   Dir.mkdir(directory)
   server = FUD.server(
@@ -71,7 +71,6 @@ private def with_upload_handler(*, max_size = 1024_i64, max_uploads = FUD::DEFAU
     download_base_url: download_base_url,
     max_upload_size: max_size,
     max_uploads: max_uploads,
-    download_prefix: download_prefix,
   )
   address = server.bind_tcp("127.0.0.1", 0)
   spawn { server.listen }
@@ -185,7 +184,6 @@ describe FUD::UploadHandler do
       with_upload_handler do |_, directory|
         handler = FUD::UploadHandler.new(
           directory,
-          download_prefix: "/files",
           max_size: 1024_i64,
           max_uploads: 1,
         )
@@ -225,7 +223,6 @@ describe FUD::UploadHandler do
     with_upload_handler do |_, directory|
       handler = FUD::UploadHandler.new(
         directory,
-        download_prefix: "/files",
         max_size: 1024_i64,
         max_uploads: 1,
       )
@@ -256,12 +253,12 @@ describe FUD::UploadHandler do
   it "rejects invalid limits when the upload handler is constructed directly" do
     {0_i64, -1_i64}.each do |size|
       expect_raises(ArgumentError, "Maximum upload size must be positive") do
-        FUD::UploadHandler.new(".", download_prefix: "/files", max_size: size)
+        FUD::UploadHandler.new(".", max_size: size)
       end
     end
     {Time::Span.zero, -1.second}.each do |timeout|
       expect_raises(ArgumentError, "Upload timeout must be positive") do
-        FUD::UploadHandler.new(".", download_prefix: "/files", max_size: 1024_i64, upload_timeout: timeout)
+        FUD::UploadHandler.new(".", max_size: 1024_i64, upload_timeout: timeout)
       end
     end
   end
@@ -269,37 +266,47 @@ describe FUD::UploadHandler do
   it "rejects nonpositive concurrency when the upload handler is constructed directly" do
     {0, -1}.each do |max_uploads|
       expect_raises(ArgumentError, "MAX_UPLOADS must be positive") do
-        FUD::UploadHandler.new(".", download_prefix: "/files", max_size: 1024_i64, max_uploads: max_uploads)
+        FUD::UploadHandler.new(".", max_size: 1024_i64, max_uploads: max_uploads)
       end
     end
   end
 
   {
-    {"images", "/images/"},
-    {"/images/", "/images/"},
-    {" images/ ", "/images/"},
+    {nil, "/"},
     {"", "/"},
     {" ", "/"},
-    {"/", "/"},
-    {"///", "/"},
-  }.each do |prefix, expected|
-    it "uses normalized prefix #{prefix.inspect} for upload results and downloads" do
-      with_upload_handler(download_prefix: prefix) do |url|
+    {"https://files.example", "https://files.example/"},
+    {" https://files.example/files/ ", "https://files.example/files/"},
+    {"https://files.example/assets/images", "https://files.example/assets/images/"},
+    {"https://files.example/my%20files", "https://files.example/my%20files/"},
+  }.each do |base_url, expected|
+    it "uses one download base URL #{base_url.inspect} for returned links and both download routes" do
+      with_upload_handler(download_base_url: base_url) do |url|
         content = "\x89PNG\r\n\x1a\n\x00\x00\x00\x0d"
-        response = HTTP::Client.post("#{url}/upload", headers: upload_headers, body: upload_body(content))
+        response = HTTP::Client.post(
+          "#{url}/upload",
+          headers: upload_headers,
+          body: upload_body(content),
+        )
+        result = JSON.parse(response.body)
+        download_url = result["url"].as_s
+        path = URI.parse(download_url).path
+        relative = path.lchop(URI.parse(expected).path)
+
         response.status_code.should eq(201)
-        path = JSON.parse(response.body)["url"].as_s
-        path.should start_with(expected)
-        path.should_not start_with("/files/") if expected == "/"
+        response.headers["Connection"]?.should_not eq("close")
+        result["size"].as_i.should eq(content.bytesize)
+        result["mime_type"].as_s.should eq("image/png")
+        download_url.should start_with(expected)
         path.should_not start_with("//")
         HTTP::Client.get("#{url}#{path}").body.should eq(content)
+        HTTP::Client.get("#{url}/#{relative}").body.should eq(content)
       end
     end
   end
 
   it "returns root download URLs with a public base URL" do
     with_upload_handler(
-      download_prefix: "/",
       download_base_url: "https://files.example/",
     ) do |url|
       content = "\x89PNG\r\n\x1a\n\x00\x00\x00\x0d"
@@ -323,29 +330,12 @@ describe FUD::UploadHandler do
   end
 
   it "does not turn downstream handler errors into upload errors" do
-    handler = FUD::UploadHandler.new(".", download_prefix: "/files", max_size: 1024_i64)
+    handler = FUD::UploadHandler.new(".", max_size: 1024_i64)
     handler.next = FailingUploadNextHandler.new
     context = HTTP::Server::Context.new(HTTP::Request.new("GET", "/other"), HTTP::Server::Response.new(IO::Memory.new))
 
     expect_raises(ArgumentError, "Downstream error") do
       handler.call(context)
-    end
-  end
-
-  {nil, "", " ", "https://files.example/", " https://files.example/ "}.each do |base_url|
-    it "publishes an uploaded file with public base URL #{base_url.inspect}" do
-      with_upload_handler(download_base_url: base_url) do |url|
-        content = "\x89PNG\r\n\x1a\n\x00\x00\x00\x0d"
-        response = HTTP::Client.post("#{url}/upload", headers: upload_headers, body: upload_body(content))
-        response.status_code.should eq(201)
-        response.headers["Connection"]?.should_not eq("close")
-        result = JSON.parse(response.body)
-        result["url"].as_s.should start_with("#{base_url.try(&.strip.rstrip('/'))}/files/")
-        result["size"].as_i.should eq(content.bytesize)
-        result["mime_type"].as_s.should eq("image/png")
-        path = URI.parse(result["url"].as_s).path
-        HTTP::Client.get("#{url}#{path}").body.should eq(content)
-      end
     end
   end
 
@@ -360,7 +350,7 @@ describe FUD::UploadHandler do
       )
 
       response.status_code.should eq(201)
-      JSON.parse(response.body)["url"].as_s.should start_with("https://files.example/community/files/")
+      JSON.parse(response.body)["url"].as_s.should start_with("https://files.example/community/")
     end
   end
 
@@ -448,7 +438,7 @@ describe FUD::UploadHandler do
       request = HTTP::Request.new("POST", "/upload", headers: upload_headers, body: source)
       output = IO::Memory.new
       context = HTTP::Server::Context.new(request, HTTP::Server::Response.new(output))
-      handler = FUD::UploadHandler.new(directory, download_prefix: "/files", max_size: 1024_i64)
+      handler = FUD::UploadHandler.new(directory, max_size: 1024_i64)
 
       handler.call(context)
       context.response.close
@@ -469,7 +459,7 @@ describe FUD::UploadHandler do
       headers["Content-Length"] = (1024_i64 + FUD::DEFAULT_REQUEST_OVERHEAD + 1).to_s
       request = HTTP::Request.new("POST", "/upload", headers: headers, body: source)
       context = HTTP::Server::Context.new(request, HTTP::Server::Response.new(IO::Memory.new))
-      handler = FUD::UploadHandler.new(directory, download_prefix: "/files", max_size: 1024_i64)
+      handler = FUD::UploadHandler.new(directory, max_size: 1024_i64)
 
       handler.call(context)
 
@@ -506,7 +496,7 @@ describe FUD::UploadHandler do
           headers: upload_headers,
           body: upload_body(content),
         )
-        saved = File.join(directory, JSON.parse(response.body)["url"].as_s.lchop('/'))
+        saved = File.join(directory, "files", JSON.parse(response.body)["url"].as_s.lchop('/'))
 
         response.status_code.should eq(201)
         File.delete(saved)
@@ -527,7 +517,6 @@ describe FUD::UploadHandler do
         with_upload_handler do |_, directory|
           handler = FUD::UploadHandler.new(
             directory,
-            download_prefix: "/files",
             max_size: 1024_i64,
             max_uploads: 1,
           )
@@ -598,7 +587,6 @@ describe FUD::UploadHandler do
     with_upload_handler do |_, directory|
       handler = FUD::UploadHandler.new(
         directory,
-        download_prefix: "/files",
         max_size: 1024_i64,
         max_uploads: 1,
       )

@@ -81,7 +81,6 @@ private class ParallelShutdownFixture
     @observer = ParallelShutdownObserver.new
     @upload = FUD::UploadHandler.new(
       @directory,
-      download_prefix: "/files",
       max_size: 16_384_i64,
       max_uploads: 1,
     )

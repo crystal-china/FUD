@@ -171,7 +171,6 @@ describe "parallel upload publication" do
     )
     handler = FUD::UploadHandler.new(
       directory,
-      download_prefix: "/files",
       max_size: 1024_i64,
       max_uploads: 3,
     )

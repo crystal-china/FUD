@@ -320,7 +320,7 @@ describe FUD do
   end
 
   it "changes the URL prefix without changing storage directories" do
-    with_fud(download_prefix: "/images") do |url, directory|
+    with_fud(download_base_url: "https://files.example/images") do |url, directory|
       response = HTTP::Client.get("#{url}/images/sample.png")
 
       response.status_code.should eq(200)
@@ -349,17 +349,18 @@ describe FUD do
     end
   end
 
-  it "trims configured URL prefix boundaries before matching download paths" do
+  it "derives the optional download prefix from the base URL" do
     {
-      {"files", "/files"},
-      {" /files/ ", "/files"},
-      {"/images/files", "/images/files"},
+      {nil, ""},
       {"", ""},
       {" ", ""},
-      {"/", ""},
-      {"///", ""},
+      {"https://files.example", ""},
+      {"https://files.example/", ""},
+      {"https://files.example/files", "/files"},
+      {" https://files.example/images/ ", "/images"},
+      {"https://files.example/images/files", "/images/files"},
     }.each do |configured, expected|
-      with_fud(download_prefix: configured) do |url|
+      with_fud(download_base_url: configured) do |url|
         response = HTTP::Client.get("#{url}#{expected}/sample.png")
 
         response.status_code.should eq(200)
@@ -369,7 +370,7 @@ describe FUD do
   end
 
   it "serves root download URLs without exposing private storage or changing upload routing" do
-    with_fud(download_prefix: "/") do |url, directory|
+    with_fud(download_base_url: nil) do |url, directory|
       private_path = File.join(directory, "tmp", "private.txt")
       File.write(private_path, "private")
 
@@ -443,10 +444,10 @@ describe FUD do
   end
 end
 
-private def with_fud(*, download_prefix : String = "/files", &)
+private def with_fud(*, download_base_url : String? = "https://files.example/files", &)
   directory = File.tempname("fud-spec")
   Dir.mkdir(directory)
-  server = FUD.server(directory, download_prefix: download_prefix)
+  server = FUD.server(directory, download_base_url: download_base_url)
   files_directory = File.join(directory, "files")
   image_path = File.join(files_directory, "sample.png")
   File.write(image_path, "\x89PNG\r\n\x1a\n")

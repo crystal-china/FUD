@@ -8,7 +8,7 @@ File Upload Download：功能单一、可独立运行和作为 shard 引用的�
 
 - 默认不鉴权，不要求 Cookie、CSRF、授权接口或 Nginx。Website 在统一入口自行验证登录和 CSRF。
 - 配置仅通过 ENV 在启动时读取，不自行解析 .env/YAML，不增加配置热更新。
-- 固定目录为 STORAGE_DIR/files 和 STORAGE_DIR/tmp，位于同一文件系统；DOWNLOAD_PREFIX 只改变公开 URL。
+- 固定目录为 STORAGE_DIR/files 和 STORAGE_DIR/tmp，位于同一文件系统；DOWNLOAD_BASE_URL 配置公开下载地址及可选路径前缀。
 - files 内的文件均可下载，不列目录；不增加符号链接、文件名正则或 ASCII 限制。
 - 上传流式写临时文件，按实际字节限制后原子发布，不覆盖已有文件。调用者只管理输入 IO。
 - 接受任意文件；MIME 判断委托 crystal-china/mime_guess。有扩展名就保留并只查表，查不到则 MIME 为 application/octet-stream；无扩展名才有限读取文件头，识别后选对应扩展名，仍未知则 .bin / application/octet-stream。忽略客户端 MIME，业务准入由接入方负责。
@@ -22,8 +22,8 @@ File Upload Download：功能单一、可独立运行和作为 shard 引用的�
 
 - [x] 统一项目、模块、shard、可执行文件及文件路径名称为 FUD/fud。
 - [x] 标准库流式下载，GET/HEAD、正常 Range、条件请求基线。
-- [x] ENV：HOST、PORT、STORAGE_DIR、DOWNLOAD_PREFIX；固定公开与临时目录。
-- [x] DOWNLOAD_PREFIX 未设置时默认 /files；显式空值、空白或 / 使用根路径。配置只在启动时规范化，磁盘只公开 files 子目录，上传接口保持 /upload。
+- [x] ENV：HOST、PORT、STORAGE_DIR、DOWNLOAD_BASE_URL；固定公开与临时目录。
+- [x] 下载只配置 DOWNLOAD_BASE_URL；启动时从 URL 路径派生可选前缀，不单独配置。未设置或空白使用根路径，磁盘只公开 files 子目录，上传接口保持 /upload。
 - [x] DOWNLOAD_BASE_URL 启动时使用标准库 URI.normalize 规范化完整地址，再移除尾部斜杠；未设置和空值仍返回相对路径。
 - [x] 下载前缀作为可选别名，带前缀和不带前缀都可读取同一公开文件；路径解码、规范化交给标准库，不增加自定义重定向处理。
 - [x] 从 Website 整理纯 Crystal 图片类型检测及测试。
