@@ -10,7 +10,12 @@ raise ArgumentError.new("WORKERS must be positive") if workers <= 0
 Fiber::ExecutionContext.default.resize(workers)
 
 directory = ENV.fetch("STORAGE_DIR", FUD::DEFAULT_STORAGE_DIR)
-max_upload_size = ENV.fetch("MAX_UPLOAD_SIZE", FUD::DEFAULT_MAX_UPLOAD_SIZE.to_s).to_i64
+max_upload_size = parse_upload_size(
+  ENV.fetch(
+    "MAX_UPLOAD_SIZE",
+    FUD::DEFAULT_MAX_UPLOAD_SIZE.to_s,
+  )
+)
 max_uploads = ENV.fetch("MAX_UPLOADS", FUD::DEFAULT_MAX_UPLOADS.to_s).to_i
 upload_timeout = ENV["UPLOAD_TIMEOUT"]?.try(&.to_i.seconds) || FUD::DEFAULT_UPLOAD_TIMEOUT
 read_timeout = ENV["READ_TIMEOUT"]?.try(&.to_i.seconds) || FUD::DEFAULT_READ_TIMEOUT
@@ -50,3 +55,26 @@ server.listen
 forced_close = !server.wait_for_shutdown(shutdown_timeout)
 
 Log.info { "Stopped forced_close=#{forced_close}" }
+
+# 将环境变量中的文件大小转换为字节，不改变 shard 接口。
+private def parse_upload_size(value : String) : Int64
+  match = /\A([0-9]+)([KMG]?)\z/i.match(value)
+
+  unless match
+    raise ArgumentError.new("MAX_UPLOAD_SIZE must be an integer optionally followed by K, M or G")
+  end
+
+  size = match[1].to_i64?
+  multiplier = case match[2].upcase
+               when "K" then 1024_i64
+               when "M" then 1024_i64 ** 2
+               when "G" then 1024_i64 ** 3
+               else          1_i64
+               end
+
+  if size.nil? || size > Int64::MAX // multiplier
+    raise ArgumentError.new("MAX_UPLOAD_SIZE exceeds the Int64 byte limit")
+  end
+
+  size * multiplier
+end

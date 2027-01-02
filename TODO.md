@@ -23,6 +23,7 @@ File Upload Download：功能单一、可独立运行和作为 shard 引用的�
 - [x] 统一项目、模块、shard、可执行文件及文件路径名称为 FUD/fud。
 - [x] 标准库流式下载，GET/HEAD、正常 Range、条件请求基线。
 - [x] ENV：HOST、PORT、STORAGE_DIR、DOWNLOAD_BASE_URL；固定公开与临时目录。
+- [x] MAX_UPLOAD_SIZE 支持纯字节数和整数 K/M/G 后缀（大小写均可，按 1024 换算）；仅独立入口解析，shard 接口仍接收字节数。
 - [x] 下载只配置 DOWNLOAD_BASE_URL；启动时从 URL 路径派生可选前缀，不单独配置。未设置或空白使用根路径，磁盘只公开 files 子目录，上传接口保持 /upload。
 - [x] DOWNLOAD_BASE_URL 启动时使用标准库 URI.normalize 规范化完整地址，再移除尾部斜杠；未设置和空值仍返回相对路径。
 - [x] 下载前缀作为可选别名，带前缀和不带前缀都可读取同一公开文件；路径解码、规范化交给标准库，不增加自定义重定向处理。

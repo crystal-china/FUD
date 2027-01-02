@@ -30,7 +30,7 @@ Configure the service through environment variables, read once at startup:
 | `PORT` | `8080` | Listen port |
 | `STORAGE_DIR` | `./data` | Storage root |
 | `DOWNLOAD_BASE_URL` | unset | Optional public download base URL, e.g. `https://files.example.com` or `https://example.com/files`; its path supplies the optional download prefix |
-| `MAX_UPLOAD_SIZE` | `5242880` | Maximum actual file size in bytes |
+| `MAX_UPLOAD_SIZE` | `5242880` | Maximum actual file size: bytes or an integer followed by K/M/G (case-insensitive, powers of 1024); e.g. `2M` or `2048K` |
 | `MAX_UPLOADS` | `16` | Concurrent uploads; excess requests receive `503` without queuing |
 | `READ_TIMEOUT` | `30` | Socket read inactivity timeout, seconds |
 | `WRITE_TIMEOUT` | `30` | Socket write inactivity timeout, seconds |
