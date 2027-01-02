@@ -29,7 +29,7 @@ Configure the service through environment variables, read once at startup:
 | `HOST` | `127.0.0.1` | Listen address |
 | `PORT` | `8080` | Listen port |
 | `STORAGE_DIR` | `./data` | Storage root |
-| `URL_PREFIX` | `/files` | Public URL path prefix, such as `/images` |
+| `URL_PREFIX` | `/files` | Public URL path prefix, such as `/images`; an explicit empty value or `/` serves downloads at the root |
 | `PUBLIC_BASE_URL` | unset | Optional prefix for returned download URLs, e.g. `https://files.example.com` |
 | `MAX_UPLOAD_SIZE` | `5242880` | Maximum actual file size in bytes |
 | `MAX_UPLOADS` | `16` | Concurrent uploads; excess requests receive `503` without queuing |
@@ -53,7 +53,10 @@ For example, `URL_PREFIX=/images bin/fud` serves
 `./data/files/photo.png` at `/images/photo.png`. The prefix is a URL path, not a
 directory or full URL. A missing leading slash is added and trailing slashes are
 removed; `images` and `/images/` both use `/images`. Surrounding whitespace is
-trimmed. Empty, whitespace-only or slash-only prefixes use `/files`.
+trimmed and the configured path is normalized once at startup. An unset
+`URL_PREFIX` uses `/files`. An explicit empty value, whitespace-only value or `/`
+serves downloads at the root: `./data/files/photo.png` becomes `/photo.png`.
+Storage directories do not change; `/upload` remains reserved for the upload API.
 A blank `PUBLIC_BASE_URL` is treated as unset; otherwise its surrounding whitespace
 and trailing slashes are removed. Set it to a valid HTTP(S) base URL; the service
 does not validate its format.
@@ -74,7 +77,8 @@ After editing only its environment file, restart the service.
 
 ## API
 
-- `GET <URL_PREFIX>/<path>` downloads a file; `HEAD` returns its headers without a body.
+- `GET <URL_PREFIX>/<path>` downloads a file; with `URL_PREFIX=/`, use `GET /<path>`.
+  `HEAD` returns its headers without a body.
 - Single byte ranges are supported. Multiple ranges are ignored and use a normal
   full-file response; conditional requests can still return `304`.
 - Full and single-range downloads send only their declared length. If a file ends
@@ -83,7 +87,9 @@ After editing only its environment file, restart the service.
 - Filenames are handled by the standard library, without custom character or
   length restrictions. Subdirectories, URL-encoded names and hidden files inside
   the public directory can be accessed; directory listing is disabled.
-- Paths resolving outside the configured public prefix return `404`.
+- Download requests outside the configured prefix return `404`.
+- Download routes match and remove the configured prefix; the standard library
+  handles file path decoding and normalization.
 - Other methods under that prefix return `405` with `Allow: GET, HEAD`.
 - Existing `.gz` copies use the standard library's precompressed-file handling;
   automatic SVG/BMP gzip generation is not implemented yet.

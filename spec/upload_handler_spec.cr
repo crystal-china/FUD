@@ -274,17 +274,51 @@ describe FUD::UploadHandler do
     end
   end
 
-  {"images", "/images/", " images/ ", "", " ", "/", "///"}.each do |prefix|
+  {
+    {"images", "/images/"},
+    {"/images/", "/images/"},
+    {" images/ ", "/images/"},
+    {"", "/"},
+    {" ", "/"},
+    {"/", "/"},
+    {"///", "/"},
+  }.each do |prefix, expected|
     it "uses normalized prefix #{prefix.inspect} for upload results and downloads" do
       with_upload_handler(url_prefix: prefix) do |url|
         content = "\x89PNG\r\n\x1a\n\x00\x00\x00\x0d"
         response = HTTP::Client.post("#{url}/upload", headers: upload_headers, body: upload_body(content))
         response.status_code.should eq(201)
         path = JSON.parse(response.body)["url"].as_s
-        path.should start_with(prefix.strip.strip('/').empty? ? "/files/" : "/images/")
+        path.should start_with(expected)
+        path.should_not start_with("/files/") if expected == "/"
         path.should_not start_with("//")
         HTTP::Client.get("#{url}#{path}").body.should eq(content)
       end
+    end
+  end
+
+  it "returns root download URLs with a public base URL" do
+    with_upload_handler(
+      url_prefix: "/",
+      public_base_url: "https://files.example/",
+    ) do |url|
+      content = "\x89PNG\r\n\x1a\n\x00\x00\x00\x0d"
+      response = HTTP::Client.post(
+        "#{url}/upload",
+        headers: upload_headers,
+        body: upload_body(content),
+      )
+
+      response.status_code.should eq(201)
+
+      result = JSON.parse(response.body)
+      download_url = result["url"].as_s
+      path = URI.parse(download_url).path
+
+      download_url.should eq("https://files.example#{path}")
+      path.should_not start_with("/files/")
+      path.should_not start_with("//")
+      HTTP::Client.get("#{url}#{path}").body.should eq(content)
     end
   end
 

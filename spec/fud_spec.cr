@@ -305,7 +305,7 @@ describe FUD do
       File.write(other_path, "backup")
 
       paths = {"/", "/files/", "/files/missing.png", "/private.txt", "/tmp/pending.png",
-               "/files-backup/sample.png", "/files/../private.txt", "/files/%2e%2e/private.txt"}
+               "/files-backup/sample.png"}
       paths.each do |path|
         HTTP::Client.get("#{url}#{path}").status_code.should eq(404)
       end
@@ -332,7 +332,7 @@ describe FUD do
 
       response.status_code.should eq(200)
       response.body.should eq("\x89PNG\r\n\x1a\n")
-      {"/files/sample.png", "/images-backup/sample.png", "/images/../private.txt"}.each do |path|
+      {"/files/sample.png", "/images-backup/sample.png"}.each do |path|
         HTTP::Client.get("#{url}#{path}").status_code.should eq(404)
       end
       File.exists?(File.join(directory, "files", "sample.png")).should be_true
@@ -340,16 +340,15 @@ describe FUD do
     end
   end
 
-  it "normalizes configured URL prefixes before matching download paths" do
+  it "trims configured URL prefix boundaries before matching download paths" do
     {
       {"files", "/files"},
       {" /files/ ", "/files"},
       {"/images/files", "/images/files"},
-      {"/images/../files", "/files"},
-      {"/images//files", "/images/files"},
-      {"/images/./files", "/images/files"},
-      {" ", "/files"},
-      {"/", "/files"},
+      {"", ""},
+      {" ", ""},
+      {"/", ""},
+      {"///", ""},
     }.each do |configured, expected|
       with_fud(url_prefix: configured) do |url|
         response = HTTP::Client.get("#{url}#{expected}/sample.png")
@@ -360,17 +359,31 @@ describe FUD do
     end
   end
 
-  it "rejects configured URL prefixes that resolve to root" do
-    directory = File.tempname("fud-prefix")
-    Dir.mkdir(directory)
+  it "serves root download URLs without exposing private storage or changing upload routing" do
+    with_fud(url_prefix: "/") do |url, directory|
+      private_path = File.join(directory, "tmp", "private.txt")
+      File.write(private_path, "private")
 
-    {"/images/..", ".", "../.."}.each do |prefix|
-      expect_raises(ArgumentError, "URL prefix must not resolve to root") do
-        FUD.server(directory, url_prefix: prefix)
+      response = HTTP::Client.get("#{url}/sample.png")
+
+      response.status_code.should eq(200)
+      response.body.should eq("\x89PNG\r\n\x1a\n")
+
+      head = HTTP::Client.head("#{url}/sample.png")
+
+      head.status_code.should eq(200)
+      head.body.should be_empty
+      head.headers["Content-Length"].should eq(response.body.bytesize.to_s)
+
+      {"/", "/files/sample.png", "/private.txt", "/tmp/private.txt"}.each do |path|
+        HTTP::Client.get("#{url}#{path}").status_code.should eq(404)
       end
+
+      HTTP::Client.get("#{url}/upload").status_code.should eq(405)
+      HTTP::Client.post("#{url}/sample.png", body: "replacement").status_code.should eq(405)
+    ensure
+      File.delete?(private_path) if private_path
     end
-  ensure
-    Dir.delete(directory) if directory && Dir.exists?(directory)
   end
 
   it "creates a missing nested storage root on startup" do

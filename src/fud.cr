@@ -30,13 +30,9 @@ module FUD
     write_timeout : Time::Span = DEFAULT_WRITE_TIMEOUT,
     cache_control : String = DEFAULT_CACHE_CONTROL,
   ) : Server
-    prefix = url_prefix.strip.strip('/')
-    url_prefix = Path.posix(prefix.empty? ? DEFAULT_URL_PREFIX : "/#{prefix}").expand("/").to_s
+    # 空字符串，"" " " 或 "/", url_prefix 都是 "", 其他就是正常规范化，额外移除尾部的 /
+    url_prefix = Path.posix(url_prefix.strip).expand("/").to_s.rstrip('/')
     public_base_url = public_base_url.try(&.strip.rstrip('/'))
-
-    if url_prefix == "/"
-      raise ArgumentError.new("URL prefix must not resolve to root")
-    end
 
     {"files", "tmp"}.each do |name|
       Dir.mkdir_p(File.join(directory, name))

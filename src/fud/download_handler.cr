@@ -10,15 +10,15 @@ module FUD
     end
 
     def call(context : HTTP::Server::Context) : Nil
-      path = Path.posix(URI.decode(context.request.path)).expand("/").to_s
-      return call_next(context) unless path.starts_with?("#{@url_prefix}/")
+      return call_next(context) unless context.request.path.starts_with?("#{@url_prefix}/")
 
       context.response.headers["X-Content-Type-Options"] = "nosniff"
       super
     end
 
     protected def request_path(path : String) : String
-      Path.posix(path).expand("/").to_s.lchop(@url_prefix)
+      # 标准库已解码 URL，并会在剥离前缀后规范化文件路径。
+      path.lchop(@url_prefix)
     end
 
     private def serve_file_with_cache(context, file_info, file_path)
