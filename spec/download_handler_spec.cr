@@ -23,7 +23,7 @@ end
 
 describe FUD::DownloadHandler do
   it "limits full downloads to the declared length when a file grows" do
-    handler = DownloadLengthProbe.new(".", url_prefix: "/files")
+    handler = DownloadLengthProbe.new(".", download_prefix: "/files")
     source = IO::Memory.new("abcdefgh-more")
     context = download_context
 
@@ -36,7 +36,7 @@ describe FUD::DownloadHandler do
   end
 
   it "raises an ordinary EOF error without rewriting headers for a shortened full download" do
-    handler = DownloadLengthProbe.new(".", url_prefix: "/files")
+    handler = DownloadLengthProbe.new(".", download_prefix: "/files")
     source = IO::Memory.new("abc")
     context = download_context
     context.response.headers["Connection"] = "keep-alive"
@@ -50,7 +50,7 @@ describe FUD::DownloadHandler do
   end
 
   it "limits closed, open and suffix ranges without disabling successful connection reuse" do
-    handler = DownloadLengthProbe.new(".", url_prefix: "/files")
+    handler = DownloadLengthProbe.new(".", download_prefix: "/files")
 
     {
       {"bytes=1-3", 3_i64, 4_i64, "bytes 1-3/8"},
@@ -71,7 +71,7 @@ describe FUD::DownloadHandler do
   end
 
   it "raises an ordinary EOF error without rewriting headers for a shortened range" do
-    handler = DownloadLengthProbe.new(".", url_prefix: "/files")
+    handler = DownloadLengthProbe.new(".", download_prefix: "/files")
 
     {"bytes=1-6", "bytes=4-", "bytes=-3"}.each do |range|
       source = IO::Memory.new("abcdef")
@@ -88,7 +88,7 @@ describe FUD::DownloadHandler do
   end
 
   it "does not read file content in standard-library range fallback branches" do
-    handler = DownloadLengthProbe.new(".", url_prefix: "/files")
+    handler = DownloadLengthProbe.new(".", download_prefix: "/files")
 
     {
       {"items=0-1", 8_i64, 416},
@@ -113,7 +113,7 @@ describe FUD::DownloadHandler do
   end
 
   it "still answers HEAD without reading the file" do
-    handler = DownloadLengthProbe.new(".", url_prefix: "/files")
+    handler = DownloadLengthProbe.new(".", download_prefix: "/files")
     source = IO::Memory.new("abc")
     context = download_context("HEAD")
 

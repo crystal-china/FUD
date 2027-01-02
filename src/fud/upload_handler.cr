@@ -10,9 +10,9 @@ module FUD
     def initialize(
       @directory : String,
       *,
-      @url_prefix : String,
+      @download_prefix : String,
       @max_size : Int64,
-      @public_base_url : String? = nil,
+      @download_base_url : String? = nil,
       max_uploads : Int32 = DEFAULT_MAX_UPLOADS,
       @upload_timeout : Time::Span = DEFAULT_UPLOAD_TIMEOUT,
     )
@@ -49,7 +49,7 @@ module FUD
           Log.info { "saved #{relative} size=#{(saved.size / 1024.0).round(1)}K type=#{saved.mime_type}" }
           context.response.status_code = 201
           context.response.content_type = "application/json"
-          {url: "#{@public_base_url}#{@url_prefix}/#{URI.encode_path(relative)}", size: saved.size, mime_type: saved.mime_type}.to_json(context.response)
+          {url: "#{@download_base_url}#{@download_prefix}/#{URI.encode_path(relative)}", size: saved.size, mime_type: saved.mime_type}.to_json(context.response)
         ensure
           @slots.send(nil)
         end

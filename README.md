@@ -29,8 +29,8 @@ Configure the service through environment variables, read once at startup:
 | `HOST` | `127.0.0.1` | Listen address |
 | `PORT` | `8080` | Listen port |
 | `STORAGE_DIR` | `./data` | Storage root |
-| `URL_PREFIX` | `/files` | Public URL path prefix, such as `/images`; an explicit empty value or `/` serves downloads at the root |
-| `PUBLIC_BASE_URL` | unset | Optional prefix for returned download URLs, e.g. `https://files.example.com` |
+| `DOWNLOAD_PREFIX` | `/files` | Download URL path prefix, such as `/images`; an explicit empty value or `/` serves downloads at the root |
+| `DOWNLOAD_BASE_URL` | unset | Optional base URL for returned download URLs, e.g. `https://files.example.com`; may include a port and path |
 | `MAX_UPLOAD_SIZE` | `5242880` | Maximum actual file size in bytes |
 | `MAX_UPLOADS` | `16` | Concurrent uploads; excess requests receive `503` without queuing |
 | `READ_TIMEOUT` | `30` | Socket read inactivity timeout, seconds |
@@ -49,17 +49,18 @@ the path cannot be created, for example because of permissions or an existing
 file. Files inside `files/`, including subdirectories, are public; `tmp/` is private.
 Keep storage writable only by the service and trusted administrators.
 
-For example, `URL_PREFIX=/images bin/fud` serves
+For example, `DOWNLOAD_PREFIX=/images bin/fud` serves
 `./data/files/photo.png` at `/images/photo.png`. The prefix is a URL path, not a
 directory or full URL. A missing leading slash is added and trailing slashes are
 removed; `images` and `/images/` both use `/images`. Surrounding whitespace is
 trimmed and the configured path is normalized once at startup. An unset
-`URL_PREFIX` uses `/files`. An explicit empty value, whitespace-only value or `/`
+`DOWNLOAD_PREFIX` uses `/files`. An explicit empty value, whitespace-only value or `/`
 serves downloads at the root: `./data/files/photo.png` becomes `/photo.png`.
 Storage directories do not change; `/upload` remains reserved for the upload API.
-A blank `PUBLIC_BASE_URL` is treated as unset; otherwise its surrounding whitespace
-and trailing slashes are removed. Set it to a valid HTTP(S) base URL; the service
-does not validate its format.
+A blank `DOWNLOAD_BASE_URL` is treated as unset. Otherwise surrounding whitespace
+is removed, the standard library's `URI.normalize` is applied once at startup,
+and trailing slashes are removed. Use a valid HTTP(S) base URL; normalization does
+not enforce an HTTP(S) scheme.
 Changing it does not move files or preserve the previous
 URL prefix. Restart to apply changes.
 
@@ -68,7 +69,7 @@ For a Quadlet container, add settings under `[Container]`:
 ```ini
 [Container]
 Environment=STORAGE_DIR=/data
-Environment=URL_PREFIX=/images
+Environment=DOWNLOAD_PREFIX=/images
 ```
 
 Use `EnvironmentFile=` instead if preferred; the application does not parse `.env`
@@ -77,7 +78,7 @@ After editing only its environment file, restart the service.
 
 ## API
 
-- `GET <URL_PREFIX>/<path>` downloads a file; with `URL_PREFIX=/`, use `GET /<path>`.
+- `GET <DOWNLOAD_PREFIX>/<path>` downloads a file; with `DOWNLOAD_PREFIX=/`, use `GET /<path>`.
   `HEAD` returns its headers without a body.
 - Single byte ranges are supported. Multiple ranges are ignored and use a normal
   full-file response; conditional requests can still return `304`.
@@ -111,11 +112,11 @@ Success returns `201` with `url`, `size` and `mime_type`. Errors return JSON wit
 abort body reads without draining the remainder. Error responses close the
 connection; successful uploads retain normal keep-alive behavior.
 
-With `PUBLIC_BASE_URL`, `url` is a complete download URL. Without it, `url` is
+With `DOWNLOAD_BASE_URL`, `url` is a complete download URL. Without it, `url` is
 a path such as `/files/a/b/c/example.png`. Uploads work in both cases.
 
 ```sh
-PUBLIC_BASE_URL=https://files.example.com bin/fud
+DOWNLOAD_BASE_URL=https://files.example.com bin/fud
 curl -F file=@sample.png http://127.0.0.1:8080/upload
 ```
 
@@ -221,7 +222,7 @@ are distributed over three prefix directories, created only when needed.
 IMAGE=localhost/fud bash scripts/build_images.sh amd64
 podman run --rm --name fud -p 127.0.0.1:8080:8080 \
   -e HOST=0.0.0.0 -e STORAGE_DIR=/app/data \
-  -e PUBLIC_BASE_URL=http://127.0.0.1:8080 \
+  -e DOWNLOAD_BASE_URL=http://127.0.0.1:8080 \
   -v fud_data:/app/data localhost/fud:latest-amd64
 ```
 

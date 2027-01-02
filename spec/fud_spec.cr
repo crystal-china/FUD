@@ -327,7 +327,7 @@ describe FUD do
   end
 
   it "changes the URL prefix without changing storage directories" do
-    with_fud(url_prefix: "/images") do |url, directory|
+    with_fud(download_prefix: "/images") do |url, directory|
       response = HTTP::Client.get("#{url}/images/sample.png")
 
       response.status_code.should eq(200)
@@ -350,7 +350,7 @@ describe FUD do
       {"/", ""},
       {"///", ""},
     }.each do |configured, expected|
-      with_fud(url_prefix: configured) do |url|
+      with_fud(download_prefix: configured) do |url|
         response = HTTP::Client.get("#{url}#{expected}/sample.png")
 
         response.status_code.should eq(200)
@@ -360,7 +360,7 @@ describe FUD do
   end
 
   it "serves root download URLs without exposing private storage or changing upload routing" do
-    with_fud(url_prefix: "/") do |url, directory|
+    with_fud(download_prefix: "/") do |url, directory|
       private_path = File.join(directory, "tmp", "private.txt")
       File.write(private_path, "private")
 
@@ -434,10 +434,10 @@ describe FUD do
   end
 end
 
-private def with_fud(*, url_prefix : String = "/files", &)
+private def with_fud(*, download_prefix : String = "/files", &)
   directory = File.tempname("fud-spec")
   Dir.mkdir(directory)
-  server = FUD.server(directory, url_prefix: url_prefix)
+  server = FUD.server(directory, download_prefix: download_prefix)
   files_directory = File.join(directory, "files")
   image_path = File.join(files_directory, "sample.png")
   File.write(image_path, "\x89PNG\r\n\x1a\n")

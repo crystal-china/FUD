@@ -8,7 +8,7 @@ File Upload Download：功能单一、可独立运行和作为 shard 引用的�
 
 - 默认不鉴权，不要求 Cookie、CSRF、授权接口或 Nginx。Website 在统一入口自行验证登录和 CSRF。
 - 配置仅通过 ENV 在启动时读取，不自行解析 .env/YAML，不增加配置热更新。
-- 固定目录为 STORAGE_DIR/files 和 STORAGE_DIR/tmp，位于同一文件系统；URL_PREFIX 只改变公开 URL。
+- 固定目录为 STORAGE_DIR/files 和 STORAGE_DIR/tmp，位于同一文件系统；DOWNLOAD_PREFIX 只改变公开 URL。
 - files 内的文件均可下载，不列目录；不增加符号链接、文件名正则或 ASCII 限制。
 - 上传流式写临时文件，按实际字节限制后原子发布，不覆盖已有文件。调用者只管理输入 IO。
 - 接受任意文件；MIME 判断委托 crystal-china/mime_guess。有扩展名就保留并只查表，查不到则 MIME 为 application/octet-stream；无扩展名才有限读取文件头，识别后选对应扩展名，仍未知则 .bin / application/octet-stream。忽略客户端 MIME，业务准入由接入方负责。
@@ -22,8 +22,9 @@ File Upload Download：功能单一、可独立运行和作为 shard 引用的�
 
 - [x] 统一项目、模块、shard、可执行文件及文件路径名称为 FUD/fud。
 - [x] 标准库流式下载，GET/HEAD、正常 Range、条件请求基线。
-- [x] ENV：HOST、PORT、STORAGE_DIR、URL_PREFIX；固定公开与临时目录。
-- [x] URL_PREFIX 未设置时默认 /files；显式空值、空白或 / 使用根路径。配置只在启动时规范化，磁盘只公开 files 子目录，上传接口保持 /upload。
+- [x] ENV：HOST、PORT、STORAGE_DIR、DOWNLOAD_PREFIX；固定公开与临时目录。
+- [x] DOWNLOAD_PREFIX 未设置时默认 /files；显式空值、空白或 / 使用根路径。配置只在启动时规范化，磁盘只公开 files 子目录，上传接口保持 /upload。
+- [x] DOWNLOAD_BASE_URL 启动时使用标准库 URI.normalize 规范化完整地址，再移除尾部斜杠；未设置和空值仍返回相对路径。
 - [x] 下载路由只匹配和剥离 URL 前缀；路径解码、规范化交给标准库，不增加自定义重定向处理。
 - [x] 从 Website 整理纯 Crystal 图片类型检测及测试。
 - [x] MIME 映射、文件头检测及其单元测试迁移到 crystal-china/mime_guess；来源和许可证在 shard 内维护。
@@ -50,7 +51,7 @@ File Upload Download：功能单一、可独立运行和作为 shard 引用的�
 | 01 | 完成 | 整理 TODO 和当前部署约定。 |
 | 02 | 完成 | 命名使用随机十六进制前缀；三层各取一个字符，最多 4096 个末级目录，按需创建。不增加 Base58 shard 或去重。 |
 | 03 | 完成 | 实现分层存储，已有平铺 URL 仍能下载，不自动搬迁。 |
-| 04 | 完成 | PUBLIC_BASE_URL 可选：设置时返回完整下载 URL，否则返回路径，不影响上传；MAX_UPLOAD_SIZE 控制实际文件上限。 |
+| 04 | 完成 | DOWNLOAD_BASE_URL 可选：设置时返回完整下载 URL，否则返回路径，不影响上传；MAX_UPLOAD_SIZE 控制实际文件上限。 |
 | 05 | 完成 | POST /upload，仅接受一个 file 文件字段；成功返回 201 和 url、size、mime_type，多个文件由客户端分别请求、分别处理结果。 |
 | 06 | 完成 | 只配置文件上限，请求上限固定为文件上限加 128 KiB；Content-Length 超限预拒绝，其余按实际读取量限制；LimitedBody 转发受限 peek/skip，保留缓冲快路径并统一计数。 |
 | 07 | 完成 | 覆盖额外字段、损坏 multipart、epilogue 与请求总大小边界、读取/发布/响应失败后的清理及上传名额恢复；拒绝 Content-Length 未收满就断开的请求。Block 异常时中止 LimitedBody，阻止标准库 ensure 继续读取并保留原异常。 |

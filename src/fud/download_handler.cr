@@ -3,14 +3,14 @@ module FUD
     def initialize(
       directory : String,
       *,
-      @url_prefix : String,
+      @download_prefix : String,
       @cache_control : String = DEFAULT_CACHE_CONTROL,
     )
       super(directory, fallthrough: false, directory_listing: false)
     end
 
     def call(context : HTTP::Server::Context) : Nil
-      return call_next(context) unless context.request.path.starts_with?("#{@url_prefix}/")
+      return call_next(context) unless context.request.path.starts_with?("#{@download_prefix}/")
 
       context.response.headers["X-Content-Type-Options"] = "nosniff"
       super
@@ -18,7 +18,7 @@ module FUD
 
     protected def request_path(path : String) : String
       # 标准库已解码 URL，并会在剥离前缀后规范化文件路径。
-      path.lchop(@url_prefix)
+      path.lchop(@download_prefix)
     end
 
     private def serve_file_with_cache(context, file_info, file_path)
